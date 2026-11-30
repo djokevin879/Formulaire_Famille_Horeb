@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme {
+  --color-encre: #1C1A17;
+  --color-vert: #1F5A3D;
+  --color-vert-clair: #DCEBDF;
+  --color-bleu: #1D7FA8;
+  --color-orange: #E8892B;
+  --color-creme: #FBF7EF;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--color-creme);
+  color: var(--color-encre);
+  font-family: var(--font-sans);
+  margin: 0;
+}
+
+/* Cibles tactiles confortables partout */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-bleu);
+  outline-offset: 2px;
+}
