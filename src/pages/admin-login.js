@@ -1,3 +1,4 @@
+import { secretAdminConfigure, verifierSecretAdmin } from '../lib/admin-secret.js'
 import { verifierSecours } from '../lib/recuperation.js'
 import {
   debloquerSession,
@@ -15,6 +16,8 @@ const MAX_ECHECS = 5
 const ATTENTE_MS = 30_000
 const CLE_ECHECS_CODE = 'jconnect.echecsCode'
 const CLE_ATTENTE_CODE = 'jconnect.attenteCode'
+const CLE_ECHECS_SECRET = 'jconnect.echecsSecret'
+const CLE_ATTENTE_SECRET = 'jconnect.attenteSecret'
 
 const lireSession = (cle) => {
   try {
@@ -47,8 +50,8 @@ async function avecVerrouNavigateur(nom, tache) {
 }
 
 export function monterAdminLogin({ racine, store, onSucces }) {
-  /** @type {'creation'|'connexion'|'oubli'|'nouveau'|'panneau'} */
-  let mode = 'connexion'
+  /** @type {'secret'|'connexion'|'oubli'|'nouveau'|'panneau'|'nonConfigure'} */
+  let mode = 'secret'
   let aRecuperation = false
   /** @type {string|null} */
   let erreur = null
@@ -57,45 +60,59 @@ export function monterAdminLogin({ racine, store, onSucces }) {
   let attenteJusqua = 0
   let echecsCode = lireSession(CLE_ECHECS_CODE)
   let attenteCodeJusqua = lireSession(CLE_ATTENTE_CODE)
+  let echecsSecret = lireSession(CLE_ECHECS_SECRET)
+  let attenteSecretJusqua = lireSession(CLE_ATTENTE_SECRET)
   /** @type {ReturnType<typeof setTimeout>|null} */
   let minuteur = null
-  let saisie = { code: '', confirmation: '', secours: '', nouveau: '', nouveauConfirmation: '' }
+  let saisie = { secret: '', code: '', secours: '', nouveau: '', nouveauConfirmation: '' }
   let codeSecours = ''
 
   const secondesRestantes = () => Math.max(0, Math.ceil((attenteJusqua - Date.now()) / 1000))
 
   async function demarrer() {
     vider(racine)
+    let reglages = {}
     try {
-      const reglages = await store.lireReglages()
-      mode = reglages?.verrou?.hash ? 'connexion' : 'creation'
-      aRecuperation = Boolean(reglages?.recuperation?.hash)
+      reglages = (await store.lireReglages()) ?? {}
     } catch (_) {
-      mode = 'creation'
+      /* reglages vides : le secret partagé reste exigé */
     }
+    aRecuperation = Boolean(reglages.recuperation?.hash)
+    if (!secretAdminConfigure()) mode = 'nonConfigure'
+    else mode = reglages.verrou?.hash ? 'connexion' : 'secret'
     rendre()
   }
 
   /**
-   * Crée le verrou et le code de secours en une seule écriture.
-   * @param {string} code
-   * @param {string} confirmation
+   * Vérifie le secret partagé défini au build. Aucun verrou n'est créé ici :
+   * l'accès est accordé par le secret, pas par une auto-inscription locale.
+   * @param {string} secret
    * @returns {Promise<string|null>}
    */
-  async function creer(code, confirmation) {
-    if (code.length < 4) return 'Choisis un code d’au moins 4 caractères.'
-    if (code !== confirmation) return 'Les deux codes ne correspondent pas.'
-    try {
-      const verrou = await definirCode(code)
-      const secours = genererCodeSecours()
-      const recuperation = await definirRecuperation(secours)
-      await store.ecrireReglages({ verrou, recuperation })
-      codeSecours = secours
-      mode = 'panneau'
-      return null
-    } catch (_) {
-      return 'Impossible de créer le code sur ce navigateur. Ouvre le site en HTTPS ou sur localhost.'
+  async function verifierSecret(secret) {
+    if (Date.now() < attenteSecretJusqua) {
+      return `Trop de tentatives. Réessaie dans ${Math.max(0, Math.ceil((attenteSecretJusqua - Date.now()) / 1000))} s.`
     }
+    const ok = await avecVerrouNavigateur('jconnect-deverrouiller', () => verifierSecretAdmin(secret))
+    if (!ok) {
+      echecsSecret += 1
+      if (echecsSecret >= MAX_ECHECS) {
+        attenteSecretJusqua = Date.now() + ATTENTE_MS
+        echecsSecret = 0
+        ecrireSession(CLE_ATTENTE_SECRET, attenteSecretJusqua)
+        ecrireSession(CLE_ECHECS_SECRET, 0)
+        return `Trop de tentatives. Réessaie dans ${Math.ceil(ATTENTE_MS / 1000)} s.`
+      }
+      ecrireSession(CLE_ECHECS_SECRET, echecsSecret)
+      return 'Secret incorrect.'
+    }
+    echecsSecret = 0
+    attenteSecretJusqua = 0
+    effacerSession(CLE_ECHECS_SECRET)
+    effacerSession(CLE_ATTENTE_SECRET)
+    debloquerSession()
+    onSucces?.()
+    return null
   }
 
   /**
@@ -190,7 +207,7 @@ export function monterAdminLogin({ racine, store, onSucces }) {
     rendre()
 
     let resultat = null
-    if (modeAvant === 'creation') resultat = await creer(saisie.code, saisie.confirmation)
+    if (modeAvant === 'secret') resultat = await verifierSecret(saisie.secret)
     else if (modeAvant === 'connexion') resultat = await deverrouiller(saisie.code)
     else if (modeAvant === 'oubli') resultat = await verifierOubli(saisie.secours)
     else if (modeAvant === 'nouveau') resultat = await definirNouveauCode(saisie.nouveau, saisie.nouveauConfirmation)
@@ -201,7 +218,7 @@ export function monterAdminLogin({ racine, store, onSucces }) {
       saisie =
         modeAvant === 'nouveau'
           ? { ...saisie, nouveau: '', nouveauConfirmation: '' }
-          : { ...saisie, code: '', confirmation: '', secours: '' }
+          : { ...saisie, secret: '', code: '', secours: '' }
       rendre()
       return
     }
@@ -216,10 +233,15 @@ export function monterAdminLogin({ racine, store, onSucces }) {
   /** @returns {{titre: string, sousTitre: string}} */
   function entete() {
     switch (mode) {
-      case 'creation':
+      case 'secret':
         return {
-          titre: 'Créer l’accès responsable',
-          sousTitre: 'Première ouverture : définis un code pour protéger la liste des membres.',
+          titre: 'Accès responsable',
+          sousTitre: 'Saisis le secret d’administration défini par le responsable. Aucun accès ne peut être créé ici.',
+        }
+      case 'nonConfigure':
+        return {
+          titre: 'Espace responsable indisponible',
+          sousTitre: 'Secret d’administration non configuré pour cette installation. Contacte le responsable.',
         }
       case 'oubli':
         return {
@@ -247,31 +269,21 @@ export function monterAdminLogin({ racine, store, onSucces }) {
 
   /** @returns {HTMLElement} */
   function construireFormulaire() {
+    if (mode === 'nonConfigure' || mode === 'panneau') return null
     const formulaire = el('form', { attrs: { novalidate: 'novalidate', onsubmit: soumettre } })
 
-    if (mode === 'creation') {
+    if (mode === 'secret') {
       formulaire.append(
         champ({
-          label: 'Choisis un code d’accès',
-          nom: 'code',
+          label: 'Secret d’administration',
+          nom: 'secret',
           type: 'password',
-          valeur: saisie.code,
+          valeur: saisie.secret,
           requis: true,
-          autocomplete: 'new-password',
-          aide: '4 caractères minimum. Il protège l’annuaire sur cet appareil.',
+          autocomplete: 'current-password',
+          aide: 'Communiqué par le responsable. Identique sur tous les appareils.',
           onInput: (valeur) => {
-            saisie = { ...saisie, code: valeur }
-          },
-        }),
-        champ({
-          label: 'Confirme le code',
-          nom: 'confirmation',
-          type: 'password',
-          valeur: saisie.confirmation,
-          requis: true,
-          autocomplete: 'new-password',
-          onInput: (valeur) => {
-            saisie = { ...saisie, confirmation: valeur }
+            saisie = { ...saisie, secret: valeur }
           },
         }),
       )
@@ -332,9 +344,11 @@ export function monterAdminLogin({ racine, store, onSucces }) {
       )
     }
 
-    const attente = mode === 'oubli' && Date.now() < attenteJusqua
+    const attente =
+      (mode === 'oubli' && Date.now() < attenteJusqua) ||
+      (mode === 'secret' && Date.now() < attenteSecretJusqua)
     const libelles = {
-      creation: 'Créer le code d’accès',
+      secret: 'Se connecter',
       connexion: 'Déverrouiller',
       oubli: 'Vérifier le code de secours',
       nouveau: 'Enregistrer le nouveau code',
@@ -349,7 +363,11 @@ export function monterAdminLogin({ racine, store, onSucces }) {
             style: 'margin-top:1rem',
             disabled: enCours || attente ? true : null,
           },
-          texte: enCours ? 'Vérification…' : attente ? `Patiente ${secondesRestantes()} s` : libelle,
+          texte: enCours
+            ? 'Vérification…'
+            : attente
+              ? `Patiente ${Math.max(0, Math.ceil(((mode === 'secret' ? attenteSecretJusqua : attenteJusqua) - Date.now()) / 1000))} s`
+              : libelle,
         }),
       )
     }
@@ -439,13 +457,13 @@ export function monterAdminLogin({ racine, store, onSucces }) {
     if (erreur) enfants.push(alerte('erreur', erreur))
 
     enfants.push(construireFormulaire(), ...liensSecondaires())
-    if (mode === 'creation' || mode === 'connexion') {
+    if (mode === 'secret' || mode === 'connexion') {
       enfants.push(
         el('div', {
           classe: 'alerte alerte--attention',
           attrs: { style: 'margin-top:1rem' },
           texte:
-            'Ce verrou est local et dissuasif : il empêche un accès accidentel, mais ne chiffre pas les données enregistrées dans le navigateur.',
+            'L’accès est réservé au responsable : le secret est identique sur tous les appareils et aucun accès ne peut être créé depuis cette page. Les fiches restent enregistrées localement dans le navigateur.',
         }),
       )
     }
@@ -458,8 +476,14 @@ export function monterAdminLogin({ racine, store, onSucces }) {
       enfants: [el('section', { classe: 'carte apparait', enfants })],
     })
 
-    if (mode === 'oubli' && Date.now() < attenteJusqua) {
-      minuteur = setTimeout(rendre, Math.max(500, attenteJusqua - Date.now()))
+    const attenteFin =
+      mode === 'oubli'
+        ? attenteJusqua
+        : mode === 'secret'
+          ? attenteSecretJusqua
+          : 0
+    if (attenteFin > Date.now()) {
+      minuteur = setTimeout(rendre, Math.max(500, attenteFin - Date.now()))
     }
 
     const premier = /** @type {HTMLElement|null} */ (racine.querySelector('input'))

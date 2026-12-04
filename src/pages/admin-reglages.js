@@ -152,6 +152,8 @@ export function monterAdminReglages({ racine, store }) {
                   sessionStorage.removeItem('jconnect.acces')
                   sessionStorage.removeItem('jconnect.echecsCode')
                   sessionStorage.removeItem('jconnect.attenteCode')
+                  sessionStorage.removeItem('jconnect.echecsSecret')
+                  sessionStorage.removeItem('jconnect.attenteSecret')
                 } catch (_) {
                   /* stockage indisponible */
                 }

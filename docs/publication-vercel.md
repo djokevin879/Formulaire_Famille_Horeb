@@ -14,11 +14,18 @@ et **Preview**, **avant** le build (les `VITE_*` sont inlinées au build) :
 VITE_EMAILJS_SERVICE_ID=
 VITE_EMAILJS_TEMPLATE_ID=
 VITE_EMAILJS_PUBLIC_KEY=
+VITE_ADMIN_SEL=
+VITE_ADMIN_HASH=
 ```
 
-Voir `.env.example`. **Ne jamais** mettre de secret `VITE_*` (c'est public) ; n'y
-mettre que `VITE_EMAILJS_*`. Les clés Neon (`DATABASE_URL`, `NEON_*`) ne sont **ni**
-nécessaires ni lues. `.env.local` n'est pas commité.
+`VITE_ADMIN_SEL` / `VITE_ADMIN_HASH` sont **obligatoires** : sans eux, l'espace
+responsable est refusé sur tous les appareils (fail closed). Générer la paire avec
+`node scripts/generer-hash-admin.mjs "<phrase secrète>"` et lire
+`docs/acces-responsable.md`. La phrase secrète elle-même ne va **jamais** dans le
+dépôt ni dans Vercel : seules l'empreinte et son sel y sont inlinés au build.
+
+Les clés Neon (`DATABASE_URL`, `NEON_*`) ne sont **ni** nécessaires ni lues.
+`.env.local` n'est pas commité.
 
 ## EmailJS (après déploiement)
 
@@ -41,6 +48,12 @@ Ou connecter le repo GitHub dans Vercel (build `npm run build`, output `dist`,
 
 ## Accès responsable
 
-`/admin` = `#/admin`, cadenas **local** `sessionStorage`, IndexedDB **non chiffré**.
-**Pas** une frontière de sécurité. Voir `docs/code-secours.md`. Pour une vraie
-protection en ligne, ajouter un backend.
+`#/admin` exige le **secret administrateur partagé** (`VITE_ADMIN_HASH`), identique
+sur tous les appareils : un visiteur ne peut pas créer son propre accès sur un
+appareil vierge. Cinq échecs imposent 30 secondes d'attente. Le code de secours
+par email ne sert qu'à réinitialiser le **code local** d'un appareil qui en a déjà
+un. Voir `docs/acces-responsable.md` et `docs/code-secours.md`.
+
+Limite : sans backend, l'empreinte est embarquée dans le bundle et les fiches
+restent dans IndexedDB **non chiffré**. C'est un verrou dissuasif, pas un chiffrement.
+Une protection cryptographique réelle demanderait un backend.

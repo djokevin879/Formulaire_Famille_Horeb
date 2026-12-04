@@ -6,16 +6,20 @@ oublié.
 
 ## Ce que voit le responsable
 
-1. **À la création du code d’accès**, un écran bloquant affiche un code du type
+1. **À la première connexion avec le secret administrateur**, aucun accès n'est créé :
+   le secret partagé ouvre directement la session. Le code local et son code de secours
+   peuvent ensuite être définis depuis **Réglages → Code d’accès**. Voir
+   `docs/acces-responsable.md`.
+2. **À la définition du code local**, un écran bloquant affiche un code du type
    `7K2M-9QX4-P3TD`. Il peut le copier, le télécharger en `.txt` et le recevoir par email.
    Le bouton « Entrer dans l’annuaire » reste désactivé tant que la case
    « J’ai noté mon code de secours » n’est pas cochée.
-2. **À chaque changement de code d’accès** (Réglages), un nouveau code de secours est
+3. **À chaque changement de code d’accès** (Réglages), un nouveau code de secours est
    généré. L’ancien devient invalide immédiatement.
-3. **En cas d’oubli**, le lien « Code d’accès oublié ? » sous le formulaire de connexion
+4. **En cas d’oubli**, le lien « Code d’accès oublié ? » sous le formulaire de connexion
    demande le code de secours, puis le nouveau code d’accès. Les fiches et les photos
    restent intactes.
-4. **Depuis les Réglages**, la carte « Code de secours » indique si un code est actif et
+5. **Depuis les Réglages**, la carte « Code de secours » indique si un code est actif et
    permet d’en générer un nouveau (confirmation explicite : l’ancien est invalidé).
 
 Cinq codes de secours erronés d’affilée imposent une attente de 30 secondes.

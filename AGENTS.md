@@ -10,7 +10,7 @@ npm run lint        # biome check .
 npm run lint:fix    # biome check . --write
 npm run test        # vitest run
 npm run deadcode    # knip
-npm run check       # les quatre d'affilée
+npm run check       # typecheck + lint + tests + knip + npm audit --audit-level=high
 ```
 
 `biome.json` et `knip.json` sont la source de vérité. Ne pas lancer `biome check --write`
@@ -29,6 +29,14 @@ VITE_EMAILJS_PUBLIC_KEY=
 
 Procédure complète : `docs/code-secours.md`. Sans configuration, l’application reste
 utilisable : le code de secours s’affiche et se télécharge, seul l’envoi est désactivé.
+
+## Accès responsable (secret partagé)
+
+L’espace responsable exige un **secret admin identique sur tous les appareils** :
+`VITE_ADMIN_SEL` et `VITE_ADMIN_HASH` (générés par `node scripts/generer-hash-admin.mjs`).
+Sans ces variables, l’accès est refusé (fail closed). Le mode « créer un accès » sur un
+appareil vierge a été supprimé. Voir `docs/acces-responsable.md` et
+`docs/publication-vercel.md`. Ne jamais committer la phrase secrète.
 
 ## Contraintes techniques
 

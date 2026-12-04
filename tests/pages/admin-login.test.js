@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifierSecours } from '../../src/lib/recuperation.js'
 import { definirCode, definirRecuperation, genererCodeSecours } from '../../src/lib/verrou.js'
 import { monterAdminLogin } from '../../src/pages/admin-login.js'
@@ -7,6 +7,8 @@ vi.mock('../../src/lib/email.js', () => ({
   emailConfigure: () => false,
   envoyerCodeSecours: async () => ({ ok: false, raison: 'non-configure' }),
 }))
+
+const SECRET = 'Secret-Admin-Test-2026!'
 
 const fauxStore = () => {
   const etat = { reglages: {} }
@@ -45,53 +47,66 @@ const valider = (racine) =>
   )
 
 describe('connexion responsable', () => {
-  beforeEach(() => {
+  /** @type {{hash: string, sel: string}} */
+  let empreinte
+
+  beforeEach(async () => {
     sessionStorage.clear()
+    empreinte = await definirCode(SECRET)
+    vi.stubEnv('VITE_ADMIN_HASH', empreinte.hash)
+    vi.stubEnv('VITE_ADMIN_SEL', empreinte.sel)
   })
 
-  it('crée un code, montre le code de secours, puis ouvre la session', async () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('exige le secret partagé sur un appareil sans verrou local — pas d’auto-création', async () => {
     const racine = document.createElement('div')
     const store = fauxStore()
     const onSucces = vi.fn()
     monterAdminLogin({ racine, store, onSucces })
-    await attendre(() => racine.querySelector('[name="code"]'))
+    await attendre(() => racine.querySelector('[name="secret"]'))
+    expect(racine.querySelector('[name="confirmation"]')).toBeNull()
 
-    remplir(racine, 'code', '1234')
-    remplir(racine, 'confirmation', '1234')
+    remplir(racine, 'secret', 'mauvais-secret')
     valider(racine)
-
-    await attendre(() => store.etat.reglages.recuperation?.hash)
-    await attendre(() => /code de secours/i.test(racine.textContent))
-    expect(store.etat.reglages.verrou.hash).toBeTruthy()
+    await attendre(() => /incorrect/i.test(racine.textContent))
     expect(onSucces).not.toHaveBeenCalled()
+    expect(store.etat.reglages.verrou).toBeUndefined()
 
-    const caseACocher = /** @type {HTMLInputElement} */ (racine.querySelector('input[type="checkbox"]'))
-    caseACocher.checked = true
-    caseACocher.dispatchEvent(new Event('change', { bubbles: true }))
-    bouton(racine, 'button[data-action="terminer"]').click()
-    expect(onSucces).toHaveBeenCalled()
+    remplir(racine, 'secret', SECRET)
+    valider(racine)
+    await attendre(() => onSucces.mock.calls.length > 0)
+    expect(sessionStorage.getItem('jconnect.acces')).toBeTruthy()
+  })
+
+  it('échoue fermé si aucun secret admin n’est configuré', async () => {
+    vi.stubEnv('VITE_ADMIN_HASH', '')
+    vi.stubEnv('VITE_ADMIN_SEL', '')
+    const racine = document.createElement('div')
+    monterAdminLogin({ racine, store: fauxStore(), onSucces: vi.fn() })
+    await attendre(() => /non configur/i.test(racine.textContent))
+    expect(racine.querySelector('[name="secret"]')).toBeNull()
+    expect(racine.querySelector('form')).toBeNull()
   })
 
   it('refuse un code de secours erroné sans toucher à l’empreinte', async () => {
     const racine = document.createElement('div')
     const store = fauxStore()
+    store.etat.reglages = {
+      verrou: await definirCode('1234'),
+      recuperation: await definirRecuperation(genererCodeSecours()),
+    }
     monterAdminLogin({ racine, store, onSucces: vi.fn() })
-    await attendre(() => racine.querySelector('[name="code"]'))
-    remplir(racine, 'code', '1234')
-    remplir(racine, 'confirmation', '1234')
-    valider(racine)
-    await attendre(() => store.etat.reglages.recuperation?.hash)
+    await attendre(() => racine.querySelector('a[data-action="oubli"]'))
+    lien(racine, 'a[data-action="oubli"]').click()
+    await attendre(() => racine.querySelector('[name="secours"]'))
 
     const avant = { ...store.etat.reglages.recuperation }
-    const racine2 = document.createElement('div')
-    monterAdminLogin({ racine: racine2, store, onSucces: vi.fn() })
-    await attendre(() => racine2.querySelector('a[data-action="oubli"]'))
-    lien(racine2, 'a[data-action="oubli"]').click()
-    await attendre(() => racine2.querySelector('[name="secours"]'))
-
-    remplir(racine2, 'secours', 'AAAA-BBBB-CCCC')
-    valider(racine2)
-    await attendre(() => /incorrect/i.test(racine2.textContent))
+    remplir(racine, 'secours', 'AAAA-BBBB-CCCC')
+    valider(racine)
+    await attendre(() => /incorrect/i.test(racine.textContent))
     expect(store.etat.reglages.recuperation).toEqual(avant)
   })
 
@@ -111,9 +126,7 @@ describe('connexion responsable', () => {
       remplir(racine, 'secours', 'AAAA-BBBB-CCCC')
       valider(racine)
       await attendre(() => /incorrect|Trop de tentatives/i.test(racine.textContent))
-      if (essai < 4) {
-        await attendre(() => racine.querySelector('[name="secours"]'))
-      }
+      if (essai < 4) await attendre(() => racine.querySelector('[name="secours"]'))
     }
     expect(racine.textContent).toMatch(/Trop de tentatives/i)
     expect(bouton(racine, 'button[type="submit"]').disabled).toBe(true)
