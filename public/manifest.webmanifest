@@ -1,0 +1,25 @@
+{
+  "name": "J-Connect — JADCI Béthel",
+  "short_name": "J-Connect",
+  "description": "Recensement de la jeunesse de la Famille Horeb — JADCI Béthel, Bouaké.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FBF7EF",
+  "theme_color": "#1F5A3D",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

@@ -5,4 +5,12 @@ test-results/
 playwright-report/
 .env
 .env.local
+.env.*
+!.env.example
+.env*.local
+*.env
 *.log
+.neon
+test-output.txt
+
+.vercel

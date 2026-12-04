@@ -1,10 +1,10 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
+  formaterAnniversaire,
   formaterCode,
-  normaliserTelephone,
   formaterTelephone,
   masquerTelephone,
-  formaterAnniversaire,
+  normaliserTelephone,
 } from '../src/format.js'
 
 describe('code membre', () => {

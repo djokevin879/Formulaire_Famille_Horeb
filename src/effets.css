@@ -1,0 +1,642 @@
+/* =============================================================
+   J-Connect — pack « studio » (additif, aucune dépendance)
+   Fond vivant, cartes lumineuses, champs, choix, boutons, motion.
+   Tout est contenu : aucune règle ne touche la structure ni les
+   libellés. `prefers-reduced-motion` est respecté (voir styles.css
+   + les règles en fin de fichier).
+   ============================================================= */
+
+/* ---------- Fond vivant ---------- */
+.fond-vivant {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: var(--color-creme);
+}
+
+.fond-vivant::before,
+.fond-vivant::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.5;
+  will-change: transform;
+}
+
+.fond-vivant::before {
+  width: 46rem;
+  height: 46rem;
+  top: -14rem;
+  left: -10rem;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-vert) 34%, transparent), transparent 70%);
+  animation: fx-orbe-a 26s ease-in-out infinite;
+}
+
+.fond-vivant::after {
+  width: 40rem;
+  height: 40rem;
+  bottom: -12rem;
+  right: -8rem;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-bleu) 26%, transparent), transparent 70%);
+  animation: fx-orbe-b 32s ease-in-out infinite;
+}
+
+@keyframes fx-orbe-a {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6rem, 3rem, 0) scale(1.12); }
+}
+
+@keyframes fx-orbe-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-5rem, -4rem, 0) scale(1.1); }
+}
+
+/* ---------- Cartes : ombre profonde, bord lumineux, reflet ---------- */
+.carte {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-blanc) 100%, transparent), color-mix(in srgb, var(--color-blanc) 92%, transparent)),
+    var(--color-blanc);
+  border: 1px solid color-mix(in srgb, var(--color-vert) 14%, var(--color-blanc));
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--color-blanc) 70%, transparent) inset,
+    0 2px 4px rgb(28 26 23 / 0.04),
+    0 18px 48px -24px rgb(28 26 23 / 0.28);
+  transition: box-shadow 260ms ease, border-color 260ms ease, transform 200ms ease;
+}
+
+.carte::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(220px 160px at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--color-vert) 55%, transparent), transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 240ms ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.carte::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(320px 240px at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--color-vert) 9%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity 240ms ease;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.fx-pret .carte.fx-eclaire::before,
+.fx-pret .carte.fx-eclaire::after { opacity: 1; }
+
+@media (hover: hover) {
+  .carte:hover {
+    border-color: color-mix(in srgb, var(--color-vert) 30%, var(--color-blanc));
+    box-shadow:
+      0 1px 0 color-mix(in srgb, var(--color-blanc) 70%, transparent) inset,
+      0 4px 8px rgb(28 26 23 / 0.05),
+      0 26px 60px -26px rgb(28 26 23 / 0.34);
+  }
+}
+
+/* ---------- Boutons : sweep, soulèvement stable, appui ---------- */
+.btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 30%, color-mix(in srgb, var(--color-blanc) 45%, transparent) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0s;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .btn:not(:disabled):hover::before {
+    transform: translateX(120%);
+    transition: transform 620ms ease;
+  }
+
+  .btn:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px -10px color-mix(in srgb, var(--color-vert) 55%, transparent);
+  }
+
+  .btn--secondaire:not(:disabled):hover {
+    box-shadow: 0 8px 22px -12px rgb(28 26 23 / 0.25);
+  }
+}
+
+.btn:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
+
+.btn:disabled { opacity: 0.55; }
+
+/* ---------- Champs : focus lumineux, erreur shake ---------- */
+.champ__label { letter-spacing: 0.005em; }
+
+.champ__requis {
+  display: inline-block;
+  animation: fx-puls 2.4s ease-in-out infinite;
+}
+
+@keyframes fx-puls {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(1.18); }
+}
+
+.champ input[type="text"],
+.champ input[type="tel"],
+.champ input[type="number"],
+.champ input[type="password"],
+.champ input[type="date"],
+.champ select,
+.champ textarea {
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--color-blanc) 100%, transparent);
+  box-shadow: 0 1px 2px rgb(28 26 23 / 0.03);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+@media (hover: hover) {
+  .champ input[type="text"]:hover,
+  .champ input[type="tel"]:hover,
+  .champ input[type="number"]:hover,
+  .champ input[type="password"]:hover,
+  .champ input[type="date"]:hover,
+  .champ select:hover,
+  .champ textarea:hover { border-color: color-mix(in srgb, var(--color-vert) 42%, var(--color-blanc)); }
+}
+
+.champ input:focus,
+.champ select:focus,
+.champ textarea:focus {
+  border-color: var(--color-vert);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-vert) 18%, transparent),
+    0 0 0 6px color-mix(in srgb, var(--color-vert) 7%, transparent);
+}
+
+.champ--erreur .champ__erreur { animation: fx-shake 420ms ease both; }
+
+@keyframes fx-shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-3px); }
+  40%, 60% { transform: translateX(3px); }
+}
+
+/* ---------- Choix : carte cliquable, coche animée, glow ---------- */
+.option {
+  position: relative;
+  border-radius: 0.8rem;
+  padding: 0.7rem 0.85rem;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease, transform 140ms ease;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .option:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 20px -14px rgb(28 26 23 / 0.4);
+  }
+}
+
+.option:active { transform: translateY(0); }
+
+.option input { cursor: pointer; }
+
+.option--coche {
+  border-color: var(--color-vert);
+  background: color-mix(in srgb, var(--color-vert-clair) 55%, var(--color-blanc));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-vert) 12%, transparent);
+}
+
+.option--coche::after {
+  content: "";
+  position: absolute;
+  top: 0.55rem;
+  right: 0.6rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 50%;
+  background: var(--color-vert) center / 60% 60% no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E");
+  animation: fx-pop 240ms cubic-bezier(0.2, 0.8, 0.2, 1.3) both;
+}
+
+@keyframes fx-pop {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ---------- Progression : barre dégradée + shimmer + accent ---------- */
+.progression { margin-bottom: 1.5rem; }
+
+.progression__piste {
+  height: 10px;
+  background: color-mix(in srgb, var(--color-vert) 14%, var(--color-blanc));
+  box-shadow: inset 0 1px 2px rgb(28 26 23 / 0.06);
+}
+
+.progression__barre {
+  background: linear-gradient(90deg, var(--color-vert), var(--color-bleu));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--color-vert) 50%, transparent);
+  position: relative;
+  overflow: hidden;
+}
+
+.progression__barre::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 25%, color-mix(in srgb, var(--color-blanc) 55%, transparent) 50%, transparent 75%);
+  transform: translateX(-120%);
+  animation: fx-shimmer 1.9s ease-in-out infinite;
+}
+
+@keyframes fx-shimmer {
+  to { transform: translateX(120%); }
+}
+
+.progression__texte span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.progression__texte span:first-child::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-vert);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-vert) 18%, transparent);
+  animation: fx-puls 2.4s ease-in-out infinite;
+}
+
+/* ---------- Héro : titre dégradé, logo flottant, halo, badge ---------- */
+.hero { position: relative; }
+
+.hero img {
+  width: 96px;
+  height: 96px;
+  padding: 6px;
+  background: var(--color-blanc);
+  border: 1px solid color-mix(in srgb, var(--color-vert) 18%, var(--color-blanc));
+  box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--color-vert) 45%, transparent);
+  animation: fx-flot 5.5s ease-in-out infinite;
+}
+
+.hero img::before { content: none; }
+
+@keyframes fx-flot {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+.hero h1 {
+  font-size: clamp(1.9rem, 5.2vw, 2.7rem);
+  letter-spacing: -0.02em;
+  background: linear-gradient(100deg, var(--color-vert), var(--color-bleu) 60%, var(--color-vert));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fx-gradient 8s ease-in-out infinite;
+}
+
+@keyframes fx-gradient {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.hero__duree {
+  border: 1px solid color-mix(in srgb, var(--color-vert) 28%, var(--color-blanc));
+  backdrop-filter: blur(4px);
+  animation: fx-pop 360ms ease both;
+}
+
+/* ---------- Cascade d'entrée ---------- */
+.pile > * { animation: fx-entree 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+.pile > *:nth-child(1) { animation-delay: 0.02s; }
+.pile > *:nth-child(2) { animation-delay: 0.06s; }
+.pile > *:nth-child(3) { animation-delay: 0.1s; }
+.pile > *:nth-child(4) { animation-delay: 0.14s; }
+.pile > *:nth-child(5) { animation-delay: 0.18s; }
+.pile > *:nth-child(6) { animation-delay: 0.22s; }
+.pile > *:nth-child(7) { animation-delay: 0.26s; }
+.pile > *:nth-child(8) { animation-delay: 0.3s; }
+.pile > *:nth-child(n + 9) { animation-delay: 0.34s; }
+
+@keyframes fx-entree {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.carte.apparait { animation: fx-entree 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+/* ---------- Photo : cadre vivant ---------- */
+.photo-zone {
+  border-radius: 1rem;
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+@media (hover: hover) {
+  .photo-zone:hover { border-color: color-mix(in srgb, var(--color-vert) 45%, var(--color-blanc)); }
+}
+
+.photo-zone__apercu { transition: transform 200ms ease, box-shadow 200ms ease; }
+
+@media (hover: hover) {
+  .photo-zone__apercu:hover { transform: scale(1.04); }
+}
+
+/* ---------- Curseur + focus renforcés ---------- */
+.btn, .option, .lien-discret, label[for], summary { cursor: pointer; }
+
+:focus-visible { outline: 3px solid var(--color-bleu); outline-offset: 3px; border-radius: 6px; }
+
+/* ---------- Alerte : légère entrée ---------- */
+.alerte { animation: fx-entree 320ms ease both; }
+
+/* ---------- Mouvement réduit ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .fond-vivant::before,
+  .fond-vivant::after,
+  .champ__requis,
+  .option--coche::after,
+  .progression__barre::after,
+  .progression__texte span:first-child::before,
+  .hero img,
+  .hero h1,
+  .hero__duree,
+  .pile > *,
+  .carte.apparait,
+  .alerte { animation: none !important; }
+
+  .carte,
+  .btn,
+  .option,
+  .photo-zone__apercu { transition-duration: 0.01ms !important; transform: none !important; }
+
+  .hero h1 { color: var(--color-vert); background: none; }
+}
+
+/* =============================================================
+   RESPONSIVE — mobile-first (cible : portable).
+   Socle déjà responsive dans styles.css (grilles, tableaux,
+   polices clamp, en-tête, breakpoints 640/900/1024).
+   Ici : pas de débordement horizontal, cibles tactiles ≥ 44 px,
+   orbes réduites, espacements ajustés, héro compact.
+   Breakpoints vérifiés : 320 / 375 / 768 / 1024 / 1440.
+   ============================================================= */
+
+/* Jamais de scroll horizontal, quel que soit le contenu. */
+html { overflow-x: clip; }
+body { overflow-x: clip; max-width: 100%; }
+
+img, svg, video { max-width: 100%; }
+.champ input[type="text"],
+.champ input[type="tel"],
+.champ input[type="number"],
+.champ input[type="password"],
+.champ input[type="date"],
+.champ select,
+.champ textarea { max-width: 100%; }
+
+/* Cibles tactiles (pointeur grossier / écrans étroits). */
+@media (pointer: coarse), (max-width: 640px) {
+  .btn { min-height: 48px; }
+  .btn--petit { min-height: 44px; padding: 0.4rem 0.8rem; }
+  .lien-discret { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; padding: 0.4rem 0.6rem; }
+  .option { min-height: 44px; }
+}
+
+/* Orbes : plus petites et discrètes sur petit écran. */
+@media (max-width: 640px) {
+  .fond-vivant::before { width: 30rem; height: 30rem; top: -9rem; left: -7rem; filter: blur(56px); }
+  .fond-vivant::after { width: 26rem; height: 26rem; bottom: -8rem; right: -6rem; filter: blur(56px); }
+
+  .conteneur { padding-left: 0.85rem; padding-right: 0.85rem; }
+
+  .carte { padding: 1.1rem; border-radius: 0.85rem; }
+  .carte__titre { gap: 0.5rem; margin-bottom: 1rem; }
+
+  .pile { gap: 0.85rem; }
+  .grille { gap: 0.75rem; }
+
+  .hero { padding: 0.35rem 0 0.9rem; }
+  .hero img { width: 80px; height: 80px; }
+  .hero h1 { font-size: clamp(1.65rem, 7vw, 2.1rem); }
+  .hero__duree { font-size: 0.72rem; padding: 0.22rem 0.65rem; }
+
+  .progression { margin-bottom: 1.15rem; }
+  .progression__texte { font-size: 0.72rem; }
+  .progression__piste { height: 9px; }
+
+  .option { padding: 0.6rem 0.7rem; gap: 0.5rem; font-size: 0.9rem; }
+
+  .champ input[type="text"],
+  .champ input[type="tel"],
+  .champ input[type="number"],
+  .champ input[type="password"],
+  .champ input[type="date"],
+  .champ select,
+  .champ textarea { font-size: 1rem; } /* évite le zoom iOS */
+
+  .photo-zone { padding: 0.75rem; gap: 0.75rem; }
+
+  /* Actions : largeur pleine, principal en bas. */
+  .ligne--droite { flex-wrap: wrap; gap: 0.55rem; }
+  .ligne--droite .btn { flex: 1 1 auto; min-width: 0; }
+}
+
+@media (max-width: 380px) {
+  .hero h1 { font-size: clamp(1.5rem, 7.5vw, 1.9rem); }
+  .carte { padding: 0.95rem; }
+  .conteneur { padding-left: 0.7rem; padding-right: 0.7rem; }
+  .hero img { width: 72px; height: 72px; }
+}
+
+/* Très petit écran : une colonne partout. */
+@media (max-width: 480px) {
+  .grille--2 { grid-template-columns: 1fr; }
+  .groupe__options--deux { grid-template-columns: 1fr; }
+}
+
+/* Tablette / paysage. */
+@media (min-width: 481px) and (max-width: 768px) {
+  .carte { padding: 1.25rem; }
+}
+
+/* Mouvement réduit reste prioritaire. */
+@media (prefers-reduced-motion: reduce) {
+  .carte, .btn, .option, .photo-zone__apercu { transform: none !important; }
+}
+
+/* =============================================================
+   3D + VECTORIEL — scene CSS 3D, .fx-3d, animations SVG.
+   Aucune dépendance, aucun CDN, aucun WebGL. Additif.
+   ============================================================= */
+
+/* ---------- Scene 3D de fond ---------- */
+.fond-vivant { perspective: 1200px; }
+
+.fx-3d-scene {
+  position: absolute;
+  inset: -20%;
+  z-index: 0;
+  transform-style: preserve-3d;
+  perspective: 1400px;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fx-3d-grille {
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  width: 240%;
+  height: 240%;
+  transform-style: preserve-3d;
+  transform: translate(-50%, -50%) rotateX(76deg) translateZ(-200px);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--color-vert) 30%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-bleu) 24%, transparent) 1px, transparent 1px);
+  background-size: 52px 52px;
+  animation: fx-grid-scroll 12s linear infinite;
+  -webkit-mask: radial-gradient(70% 70% at 50% 45%, #000 35%, transparent 78%);
+  mask: radial-gradient(70% 70% at 50% 45%, #000 35%, transparent 78%);
+  opacity: 0.5;
+}
+
+@keyframes fx-grid-scroll {
+  to { background-position: 52px 52px, 52px 52px; }
+}
+
+.fx-3d-orbe {
+  position: absolute;
+  border-radius: 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  opacity: 0.5;
+}
+
+.fx-3d-orbe--a {
+  width: 22rem; height: 22rem; left: 8%; top: 12%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-vert) 40%, transparent), transparent 70%);
+  animation: fx-3d-float 14s ease-in-out infinite;
+}
+
+.fx-3d-orbe--b {
+  width: 18rem; height: 18rem; right: 10%; bottom: 10%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-bleu) 34%, transparent), transparent 70%);
+  animation: fx-3d-float 18s ease-in-out infinite reverse;
+}
+
+@keyframes fx-3d-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotateY(0deg); }
+  50% { transform: translate3d(3rem, -2rem, 140px) rotateY(180deg); }
+}
+
+/* ---------- Composant .fx-3d : carte inclinable en 3D ---------- */
+.fx-3d {
+  --rx: 0deg;
+  --ry: 0deg;
+  transform-style: preserve-3d;
+  perspective: 1000px;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+  transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry));
+}
+
+.fx-3d.fx-3d-actif {
+  transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry)) translateZ(10px);
+  box-shadow: 0 24px 60px -24px rgb(28 26 23 / 0.4);
+}
+
+.fx-3d__couche { transform: translateZ(28px); transform-style: preserve-3d; }
+.fx-3d__couche--profond { transform: translateZ(52px); }
+
+/* ---------- Cartes : contexte 3D ---------- */
+.carte { transform-style: preserve-3d; }
+
+/* ---------- Vectoriel SVG animé ---------- */
+.fx-vector-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.4;
+}
+
+.fx-vector-bg .fx-draw,
+.fx-vector-bg .svg-anim--pulse { transform-origin: 50% 50%; }
+
+.fx-draw {
+  stroke-dasharray: var(--dash, 1200);
+  stroke-dashoffset: var(--dash, 1200);
+  animation: fx-draw 4.5s ease forwards;
+}
+
+.fx-draw--lent { animation-duration: 6.5s; animation-delay: 0.6s; }
+
+@keyframes fx-draw { to { stroke-dashoffset: 0; } }
+
+.svg-anim--dash {
+  stroke-dasharray: 8 5;
+  animation: fx-dash 1s linear infinite;
+}
+
+@keyframes fx-dash { to { stroke-dashoffset: -13; } }
+
+.svg-anim--spin { transform-box: fill-box; transform-origin: center; animation: fx-spin 14s linear infinite; }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+
+.svg-anim--pulse { animation: fx-pulse-ring 2.4s ease-in-out infinite; }
+.svg-anim--pulse.svg-anim--lent { animation-duration: 3.4s; animation-delay: 0.4s; }
+
+@keyframes fx-pulse-ring {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+/* Renforcements d'animation existants ---------- */
+@keyframes fx-spin-slow { to { transform: rotate(360deg); } }
+
+/* ---------- Mouvement réduit reste prioritaire ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .fx-3d-scene,
+  .fx-3d-grille,
+  .fx-3d-orbe,
+  .fx-vector-bg,
+  .fx-vector-bg *,
+  .fx-draw,
+  .svg-anim--dash,
+  .svg-anim--spin,
+  .svg-anim--pulse { animation: none !important; }
+
+  .fx-draw { stroke-dashoffset: 0 !important; }
+  .fx-3d, .fx-3d.fx-3d-actif { transform: none !important; }
+  .fx-3d-grille { transform: translate(-50%, -50%) rotateX(76deg) translateZ(-200px) !important; }
+}

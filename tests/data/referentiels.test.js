@@ -1,13 +1,14 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
-  DEPARTEMENTS,
-  SEXES,
-  STATUTS_SPIRITUELS,
   ACTIVITES,
-  MOIS,
   CONSENTEMENT_TEXTE,
   CONSENTEMENT_VERSION,
+  DEPARTEMENTS,
   libelle,
+  MOIS,
+  QUARTIERS_SUGGERES,
+  SEXES,
+  STATUTS_SPIRITUELS,
 } from '../../src/data/referentiels.js'
 
 const LISTES = [DEPARTEMENTS, SEXES, STATUTS_SPIRITUELS, ACTIVITES]
@@ -34,5 +35,19 @@ describe('listes de référence', () => {
   it('les mois sont en français', () => {
     expect(MOIS).toHaveLength(12)
     expect(MOIS[2]).toBe('mars')
+  })
+
+  it('propose les quartiers de Bouaké attendus, sans doublon', () => {
+    for (const quartier of [
+      'Air France 1',
+      'Air France 2',
+      'Air France 3',
+      "N'Gattakro",
+      'Broukro',
+      'Commerce',
+    ]) {
+      expect(QUARTIERS_SUGGERES).toContain(quartier)
+    }
+    expect(new Set(QUARTIERS_SUGGERES).size).toBe(QUARTIERS_SUGGERES.length)
   })
 })

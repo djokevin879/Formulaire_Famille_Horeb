@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { normaliserTexte, filtrer, trier } from '../../src/lib/recherche.js'
+import { describe, expect, it } from 'vitest'
+import { filtrer, normaliserTexte, trier } from '../../src/lib/recherche.js'
 
 const membre = (over = {}) => ({
   numero: 1,

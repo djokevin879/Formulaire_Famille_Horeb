@@ -15,9 +15,8 @@ export function normaliserTexte(texte) {
     .trim()
 }
 
-const chiffres = (texte) => String(texte ?? '').replace(/\D/g, '')
-
 /** Le texte cherché apparaît-il dans l'un des champs interrogeables ? */
+/** @param {Record<string, any>} membre @param {string} requete */
 function correspond(membre, requete) {
   if (!requete) return true
   const champs = [
@@ -37,7 +36,7 @@ function correspond(membre, requete) {
 
 /**
  * Filtre la liste. Chaque critère absent (null / '') n'est pas appliqué.
- * @param {object[]} membres
+ * @param {Record<string, any>[]} membres
  * @param {{recherche?: string, departement?: string|null, presence?: string|null, sexe?: string|null, situationPro?: string|null}} criteres
  */
 export function filtrer(membres, criteres = {}) {
@@ -56,8 +55,8 @@ export function filtrer(membres, criteres = {}) {
 
 /**
  * Renvoie une copie triée : par numéro, ou alphabétiquement par nom puis prénom.
- * @param {object[]} membres
- * @param {'numero'|'alpha'} tri
+ * @param {Record<string, any>[]} membres
+ * @param {string} [tri]
  */
 export function trier(membres, tri = 'numero') {
   const copie = [...membres]

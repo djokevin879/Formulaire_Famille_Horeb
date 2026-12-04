@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { brouillonVide, normaliser, valider, SUGGESTION_MAX } from '../../src/data/modele.js'
+import { describe, expect, it } from 'vitest'
+import { brouillonVide, normaliser, SUGGESTION_MAX, valider } from '../../src/data/modele.js'
 
 const ficheValide = () => ({
   ...brouillonVide(),

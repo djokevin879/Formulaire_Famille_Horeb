@@ -1,20 +1,21 @@
+import { formaterCode, normaliserTelephone } from '../format.js'
 import {
   ACTIVITES,
   ANCIENNETES,
   COMPETENCES,
+  CONSENTEMENT_VERSION,
   DEPARTEMENTS,
   FREQUENCES,
   NIVEAUX_ETUDES,
   PRESENCES,
   RAISONS,
+  SEXES,
   SITUATIONS_MATRIMONIALES,
   SITUATIONS_PRO,
   STATUTS_SPIRITUELS,
-  SEXES,
   TRANCHES_AGE,
   valeurs,
 } from './referentiels.js'
-import { normaliserTelephone } from '../format.js'
 
 export const SUGGESTION_MAX = 1000
 
@@ -84,9 +85,26 @@ const entierOuNull = (valeur) => {
   return Number.isInteger(n) ? n : null
 }
 
+/** Identifiant sûr : chaîne non vide, sans caractères de routage, longueur bornée. */
+export function idSeur(valeur) {
+  const s = String(valeur ?? '').trim()
+  if (!s || s.length > 200) return ''
+  if (/[/?#%]/.test(s)) return ''
+  return s
+}
+
+/** Clés connues d'un membre (les autres sont ignorées ; pas de clés héritées). */
+const CLES_MEMBRE = Object.keys(brouillonVide())
+
 /** Nettoie une fiche saisie, sans la valider. */
 export function normaliser(brouillon) {
-  const base = { ...brouillonVide(), ...brouillon }
+  const defauts = brouillonVide()
+  const base = { ...defauts }
+  if (brouillon && typeof brouillon === 'object') {
+    for (const cle of CLES_MEMBRE) {
+      if (Object.prototype.hasOwnProperty.call(brouillon, cle)) base[cle] = brouillon[cle]
+    }
+  }
   const propre_ = { ...base }
 
   for (const champ of CHAMPS_TEXTE) propre_[champ] = propre(base[champ])
@@ -97,12 +115,47 @@ export function normaliser(brouillon) {
   propre_.telephone_secondaire = normaliserTelephone(base.telephone_secondaire)
   propre_.poste_bureau = base.poste_bureau === true
   propre_.consentement = base.consentement === true
+  propre_.id = idSeur(base.id)
+
+  // `presence_bouake` : seule une valeur du référentiel est conservée.
+  const presences = valeurs(PRESENCES)
+  const presence = String(base.presence_bouake ?? '')
+  propre_.presence_bouake = presences.includes(presence) ? presence : ''
 
   for (const champ of ['statut_spirituel', 'departements', 'competences', 'activites']) {
     propre_[champ] = [...new Set(Array.isArray(base[champ]) ? base[champ] : [])]
   }
 
   return propre_
+}
+
+/** Identifiant unique, avec repli si `crypto.randomUUID` n'existe pas. */
+export function identifiantAleatoire() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * Construit l'enregistrement complet d'un membre prêt à être stocké.
+ * Le numéro est attribué par la source de données (jamais par l'interface) :
+ * cette fonction ne fait que le mettre en forme.
+ * @param {object} brouillon
+ * @param {{ numero: number, now?: string }} options
+ */
+export function construireMembre(brouillon, { numero, now = new Date().toISOString() }) {
+  const propre = normaliser(brouillon)
+  return {
+    ...propre,
+    id: propre.id || identifiantAleatoire(),
+    numero,
+    code: formaterCode(numero),
+    consentement_le: propre.consentement_le || now,
+    consentement_version: CONSENTEMENT_VERSION,
+    cree_le: propre.cree_le || now,
+    maj_le: now,
+  }
 }
 
 const dans = (options, valeur) => valeurs(options).includes(valeur)
@@ -115,9 +168,6 @@ export function valider(membre) {
   const m = normaliser(membre)
   const erreurs = {}
 
-  const requis = (champ, message) => {
-    if (!m[champ]) erreurs[champ] = message
-  }
   const choix = (champ, options, message = 'Choisis une option.') => {
     if (!dans(options, m[champ])) erreurs[champ] = message
   }

@@ -110,6 +110,9 @@ export const ACTIVITES = liste([
 
 export const QUARTIERS_SUGGERES = [
   'Air France',
+  'Air France 1',
+  'Air France 2',
+  'Air France 3',
   'Dar-es-Salam',
   'Belleville',
   'Zone',
@@ -117,6 +120,9 @@ export const QUARTIERS_SUGGERES = [
   'Nimbo',
   'Kennedy',
   'Ahougnansou',
+  "N'Gattakro",
+  'Broukro',
+  'Commerce',
 ]
 
 export const MOIS = [
