@@ -44,6 +44,20 @@ describe('envoi du code de secours', () => {
     expect(await envoyerCodeSecours('7K2M-9QX4-P3TD')).toEqual({ ok: false, raison: 'reseau' })
   })
 
+  it('envoie un rappel sans jamais transmettre le secret', async () => {
+    vi.stubEnv('VITE_EMAILJS_SERVICE_ID', 'service_test')
+    vi.stubEnv('VITE_EMAILJS_TEMPLATE_ID', 'template_test')
+    vi.stubEnv('VITE_EMAILJS_PUBLIC_KEY', 'cle_test')
+    envoyer.mockResolvedValue({ status: 200 })
+    const { envoyerRappelSecret } = await import('../../src/lib/email.js')
+    const indice = 'Il commence par « 8QHk », se termine par « ztDu » et compte 33 caractères.'
+    expect(await envoyerRappelSecret(indice)).toEqual({ ok: true })
+    const [, , parametres] = envoyer.mock.calls[0]
+    expect(parametres.code_secours).toBe(indice)
+    expect(parametres.rappel).toBe('oui')
+    expect(JSON.stringify(parametres)).not.toContain('8QHkx_AjjbDYSMNs')
+  })
+
   it('signale un destinataire absent dans le modèle EmailJS', async () => {
     vi.stubEnv('VITE_EMAILJS_SERVICE_ID', 'service_test')
     vi.stubEnv('VITE_EMAILJS_TEMPLATE_ID', 'template_test')

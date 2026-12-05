@@ -47,6 +47,26 @@ VITE_ADMIN_HASH=...
 - Pour la changer : régénérer la paire, remplacer les variables, **redéployer**. L'ancien
   secret cesse immédiatement de fonctionner.
 
+## Secret oublié (rappel par email)
+
+Sur l'écran « Accès responsable », le lien **« Secret oublié ? »** envoie un **indice**
+par EmailJS. Le mail ne contient **jamais** le secret : seulement son début, sa fin et
+sa longueur (« commence par `8QHk`, se termine par `ztDu`, 33 caractères »). Une boîte
+mail compromise ne suffit donc pas à entrer.
+
+Garde-fous (`src/lib/rappel-admin.js`, compteurs dans `localStorage`) :
+
+- **10 minutes** minimum entre deux demandes ;
+- **2 envois maximum** sur 24 h glissantes ;
+- compteurs cloisonnés par configuration (`jconnect.rappel.<sel>`), conservés même si
+  la session est effacée.
+
+Pour une récupération complète, il faut toujours le secret, ou régénérer la paire
+(`node scripts/generer-hash-admin.mjs`) puis redéployer.
+
+Le modèle EmailJS reçoit `code_secours` (l'indice), `date_envoi` et `rappel=oui`.
+Il peut afficher un texte conditionnel avec `{{#if rappel}}`. Voir `docs/code-secours.md`.
+
 ## Limite à connaître
 
 Sans backend, l'empreinte reste lisible dans le bundle : une personne motivée peut

@@ -1,4 +1,6 @@
-import { secretAdminConfigure, verifierSecretAdmin } from '../lib/admin-secret.js'
+import { indiceDuSel, secretAdminConfigure, verifierSecretAdmin } from '../lib/admin-secret.js'
+import { envoyerRappelSecret } from '../lib/email.js'
+import { gardeEnvoi, indiceRappel, noterEnvoi, statutEnvoi } from '../lib/rappel-admin.js'
 import { verifierSecours } from '../lib/recuperation.js'
 import {
   debloquerSession,
@@ -50,7 +52,7 @@ async function avecVerrouNavigateur(nom, tache) {
 }
 
 export function monterAdminLogin({ racine, store, onSucces }) {
-  /** @type {'secret'|'connexion'|'oubli'|'nouveau'|'panneau'|'nonConfigure'} */
+  /** @type {'secret'|'connexion'|'oubli'|'nouveau'|'panneau'|'nonConfigure'|'rappel'} */
   let mode = 'secret'
   let aRecuperation = false
   /** @type {string|null} */
@@ -66,6 +68,9 @@ export function monterAdminLogin({ racine, store, onSucces }) {
   let minuteur = null
   let saisie = { secret: '', code: '', secours: '', nouveau: '', nouveauConfirmation: '' }
   let codeSecours = ''
+  /** @type {{niveau: 'info'|'succes'|'erreur', texte: string}|null} */
+  let retourRappel = null
+  const cleRappel = `jconnect.rappel.${indiceDuSel()}`
 
   const secondesRestantes = () => Math.max(0, Math.ceil((attenteJusqua - Date.now()) / 1000))
 
@@ -225,6 +230,38 @@ export function monterAdminLogin({ racine, store, onSucces }) {
     if (mode !== modeAvant && mode !== 'connexion') rendre()
   }
 
+  /**
+   * Demande l'envoi d'un indice (jamais le secret) après garde anti-abus.
+   * @param {string} indice
+   * @returns {Promise<void>}
+   */
+  async function demanderRappel(indice) {
+    const garde = gardeEnvoi(cleRappel)
+    if (!garde.ok) {
+      retourRappel = {
+        niveau: 'erreur',
+        texte:
+          garde.raison === 'delai'
+            ? `Un envoi vient d’être demandé. Réessaie dans ${Math.max(1, Math.ceil((garde.restantMs ?? 0) / 60000))} min.`
+            : 'Trop de demandes d’envoi sur 24 h. Régénère le secret depuis un poste de confiance.',
+      }
+      rendre()
+      return
+    }
+    noterEnvoi(cleRappel)
+    const envoye = await envoyerRappelSecret(indice)
+    retourRappel = envoye.ok
+      ? {
+          niveau: 'succes',
+          texte:
+            'Indice envoyé sur le mailbox du responsable. Un mail seul ne permet pas d’entrer : le secret complet n’a pas été transmis.',
+        }
+      : envoye.raison === 'non-configure'
+        ? { niveau: 'erreur', texte: 'Envoi non configuré sur cette installation.' }
+        : { niveau: 'erreur', texte: 'Envoi impossible. Réessaie plus tard.' }
+    rendre()
+  }
+
   function terminerPanneau() {
     debloquerSession()
     onSucces?.()
@@ -259,6 +296,12 @@ export function monterAdminLogin({ racine, store, onSucces }) {
           titre: 'Ton code de secours',
           sousTitre: 'Dernière étape : note ce code avant d’entrer dans l’annuaire.',
         }
+      case 'rappel':
+        return {
+          titre: 'Secret d’administration oublié',
+          sousTitre:
+            'Nous pouvons envoyer un indice sur le mailbox du responsable. Le secret complet n’est jamais transmis.',
+        }
       default:
         return {
           titre: 'Espace responsable',
@@ -269,7 +312,7 @@ export function monterAdminLogin({ racine, store, onSucces }) {
 
   /** @returns {HTMLElement} */
   function construireFormulaire() {
-    if (mode === 'nonConfigure' || mode === 'panneau') return null
+    if (mode === 'nonConfigure' || mode === 'panneau' || mode === 'rappel') return null
     const formulaire = el('form', { attrs: { novalidate: 'novalidate', onsubmit: soumettre } })
 
     if (mode === 'secret') {
@@ -377,6 +420,29 @@ export function monterAdminLogin({ racine, store, onSucces }) {
 
   /** @returns {Node[]} */
   function liensSecondaires() {
+    if (mode === 'secret') {
+      return [
+        el('p', {
+          classe: 'muet petit',
+          attrs: { style: 'margin-top:0.9rem;text-align:center' },
+          enfants: [
+            el('a', {
+              texte: 'Secret oublié ?',
+              attrs: {
+                href: '#',
+                'data-action': 'rappel',
+                onclick: (evenement) => {
+                  evenement.preventDefault()
+                  retourRappel = null
+                  mode = 'rappel'
+                  rendre()
+                },
+              },
+            }),
+          ],
+        }),
+      ]
+    }
     if (mode === 'connexion' && aRecuperation) {
       return [
         el('p', {
@@ -423,6 +489,29 @@ export function monterAdminLogin({ racine, store, onSucces }) {
         }),
       ]
     }
+    if (mode === 'rappel') {
+      return [
+        el('p', {
+          classe: 'muet petit',
+          attrs: { style: 'margin-top:0.9rem;text-align:center' },
+          enfants: [
+            el('a', {
+              texte: '← Revenir à la connexion',
+              attrs: {
+                href: '#',
+                'data-action': 'retour',
+                onclick: (evenement) => {
+                  evenement.preventDefault()
+                  mode = 'secret'
+                  retourRappel = null
+                  rendre()
+                },
+              },
+            }),
+          ],
+        }),
+      ]
+    }
     return []
   }
 
@@ -455,6 +544,74 @@ export function monterAdminLogin({ racine, store, onSucces }) {
     ]
 
     if (erreur) enfants.push(alerte('erreur', erreur))
+
+    if (mode === 'rappel') {
+      const statut = statutEnvoi(cleRappel)
+      const garde = gardeEnvoi(cleRappel)
+      const boutonEnvoyer = el('button', {
+        classe: 'btn btn--large',
+        attrs: {
+          type: 'button',
+          style: 'margin-top:1rem',
+          disabled: garde.ok ? null : true,
+          onclick: () => demanderRappel(indiceRappel(saisie.secret)),
+        },
+        texte: garde.ok
+          ? 'Envoyer un indice par email'
+          : garde.raison === 'delai'
+            ? `Réessaie dans ${Math.max(1, Math.ceil((garde.restantMs ?? 0) / 60000))} min`
+            : 'Plafond de 2 envois sur 24 h atteint',
+      })
+      enfants.push(
+        el('div', {
+          classe: 'pile--serre',
+          enfants: [
+            el('label', {
+              classe: 'champ',
+              enfants: [
+                el('span', { texte: 'Indice à mémoriser (facultatif)' }),
+                (() => {
+                  const zone = el('input', {
+                    attrs: {
+                      type: 'text',
+                      name: 'indice',
+                      autocomplete: 'off',
+                      placeholder: 'Ex. mon secret commence par 8QHk',
+                      value: saisie.secret,
+                    },
+                  })
+                  zone.addEventListener('input', () => {
+                    saisie = { ...saisie, secret: zone.value }
+                  })
+                  return zone
+                })(),
+              ],
+            }),
+            statut
+              ? el('div', {
+                  classe: 'alerte alerte--info',
+                  texte: `Dernière demande d’envoi : ${statut.dernier} (${statut.nombre} sur 24 h).`,
+                })
+              : null,
+            retourRappel ? alerte(retourRappel.niveau, retourRappel.texte) : null,
+            boutonEnvoyer,
+            el('div', {
+              classe: 'alerte alerte--attention',
+              attrs: { style: 'margin-top:1rem' },
+              texte:
+                'Seul un indice court (début, fin, longueur) est envoyé. Le secret complet ne quitte jamais ton appareil. Une boîte mail compromise ne suffit donc pas à entrer.',
+            }),
+          ].filter(Boolean),
+        }),
+      )
+      enfants.push(...liensSecondaires(), lienPublic)
+      monterCoquille({
+        racine,
+        etroit: true,
+        enfants: [el('section', { classe: 'carte apparait', enfants })],
+      })
+      return
+    }
 
     enfants.push(construireFormulaire(), ...liensSecondaires())
     if (mode === 'secret' || mode === 'connexion') {

@@ -26,17 +26,34 @@ export function emailConfigure() {
  * @returns {Promise<ResultatEnvoi>}
  */
 export async function envoyerCodeSecours(code, date = new Date()) {
+  return envoyer({ code_secours: code, date_envoi: date.toLocaleString('fr-FR') })
+}
+
+/**
+ * Rappel du secret administrateur : indice et procédure, jamais le secret.
+ * @param {string} indice
+ * @param {Date} [date]
+ * @returns {Promise<ResultatEnvoi>}
+ */
+export async function envoyerRappelSecret(indice, date = new Date()) {
+  return envoyer({
+    code_secours: indice,
+    date_envoi: date.toLocaleString('fr-FR'),
+    rappel: 'oui',
+  })
+}
+
+/**
+ * @param {Record<string, string>} parametres
+ * @returns {Promise<ResultatEnvoi>}
+ */
+async function envoyer(parametres) {
   const { service, modele, cle } = lireConfig()
   if (!service || !modele || !cle) return { ok: false, raison: 'non-configure' }
 
   try {
     const { default: emailjs } = await import('@emailjs/browser')
-    await emailjs.send(
-      service,
-      modele,
-      { code_secours: code, date_envoi: date.toLocaleString('fr-FR') },
-      { publicKey: cle },
-    )
+    await emailjs.send(service, modele, parametres, { publicKey: cle })
     return { ok: true }
   } catch (erreur) {
     const detail = /** @type {{status?: number, text?: string}} */ (erreur)
