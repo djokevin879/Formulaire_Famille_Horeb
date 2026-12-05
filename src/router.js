@@ -40,12 +40,39 @@ export function demarrerRouteur({ racine, routes, nonTrouve = () => {}, avantCha
     return { route: nonTrouve, parametres: Object.create(null) }
   }
 
+  /**
+   * Résout et monte la route.
+   * Les routes protégées sont asynchrones (vérification de session serveur) :
+   * une erreur est interceptée ici pour ne jamais laisser `#app` vide.
+   */
   const routeur = () => {
     const { route, parametres } = resoudre()
     avantChaqueRoute?.()
     racine.innerHTML = ''
-    route({ parametres, chemin: location.hash.slice(1) || '/' })
+    try {
+      const resultat = route({ parametres, chemin: location.hash.slice(1) || '/' })
+      if (resultat && typeof resultat.catch === 'function') {
+        resultat.catch((cause) => afficherErreur(cause))
+      }
+    } catch (cause) {
+      afficherErreur(cause)
+    }
     window.scrollTo?.({ top: 0, behavior: 'smooth' })
+  }
+
+  /** Dernier recours : un message lisible plutôt qu'une page blanche. */
+  function afficherErreur(cause) {
+    console.error('[routeur]', cause)
+    racine.innerHTML = ''
+    const principal = document.createElement('main')
+    principal.className = 'conteneur conteneur--etroit'
+    principal.innerHTML = `
+      <div class="carte etat-vide">
+        <strong>Un problème est survenu</strong>
+        <p>Recharge la page. Si le problème persiste, préviens le responsable.</p>
+        <a class="btn" href="#/">Revenir à l'accueil</a>
+      </div>`
+    racine.append(principal)
   }
 
   routeur()
