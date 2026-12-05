@@ -1,19 +1,19 @@
-import { verifierCode } from '../src/lib/verrou.js'
+import { verifierMotDePasse } from './_lib/admin-config.js'
 import { bridge } from './_lib/bridge.js'
 import { erreur, limiteDebit, json } from './_lib/http.js'
 import { cookieConnexion, cookieDeconnexion, lireCookieSession, verifierJeton } from './_lib/session.js'
 
 const MAX_ECHECS = 5
-const FENETRE_MS = 30_000
+const FENETRE_MS = 60_000
 const MAX_REQUETES = 20
 const FENETRE_REQUETE_MS = 60_000
 
 /**
- * Échange le secret administrateur contre un cookie de session.
+ * Échange le mot de passe administrateur contre un cookie de session.
  *
- * Le secret est vérifié avec la MÊME empreinte PBKDF2 que le client, mais
- * lue depuis des variables serveur (`ADMIN_HASH`, `ADMIN_SEL`) — jamais
- * `VITE_`, donc jamais dans le bundle.
+ * Le mot de passe est vérifié contre l'empreinte ACTIVE en base (`admin_config`),
+ * avec repli sur `ADMIN_HASH` / `ADMIN_SEL` des variables d'environnement tant
+ * qu'aucun changement n'a été enregistré.
  *
  * POST /api/session    → connexion
  * DELETE /api/session  → déconnexion
@@ -22,10 +22,7 @@ const FENETRE_REQUETE_MS = 60_000
  */
 async function handler(requete) {
   const secretAuth = process.env.AUTH_SECRET
-  const hash = process.env.ADMIN_HASH
-  const sel = process.env.ADMIN_SEL
-
-  if (!secretAuth || !hash || !sel) return erreur('Serveur non configuré.', 503)
+  if (!secretAuth) return erreur('Serveur non configuré.', 503)
 
   if (requete.method === 'DELETE') {
     return json({ ok: true }, 200, { 'set-cookie': cookieDeconnexion() })
@@ -42,7 +39,7 @@ async function handler(requete) {
     return erreur('Trop de tentatives. Réessaie dans une minute.', 429)
   }
   if (!limiteDebit('session-echec', MAX_ECHECS, FENETRE_MS)) {
-    return erreur('Trop de tentatives. Réessaie dans 30 secondes.', 429)
+    return erreur('Trop de tentatives. Réessaie dans une minute.', 429)
   }
 
   let corps
@@ -51,14 +48,18 @@ async function handler(requete) {
   } catch (_) {
     return erreur('JSON invalide.', 400)
   }
-  const secret = typeof corps?.secret === 'string' ? corps.secret : ''
-  if (!secret) return erreur('Secret requis.', 400)
+  const motDePasse = typeof corps?.secret === 'string' ? corps.secret : ''
+  if (!motDePasse) return erreur('Mot de passe requis.', 400)
 
-  const ok = await verifierCode(secret, hash, sel)
-  if (!ok) return erreur('Secret incorrect.', 401)
-
-  return json({ ok: true }, 200, { 'set-cookie': await cookieConnexion(secretAuth) })
+  try {
+    const { obtenirSql } = await import('./_lib/db.js')
+    const ok = await verifierMotDePasse(obtenirSql(), motDePasse)
+    if (!ok) return erreur('Mot de passe incorrect.', 401)
+    return json({ ok: true }, 200, { 'set-cookie': await cookieConnexion(secretAuth) })
+  } catch (cause) {
+    console.error('[api/session]', cause)
+    return erreur('Connexion impossible. Réessaie dans un instant.', 500)
+  }
 }
 
 export default bridge(handler)
-

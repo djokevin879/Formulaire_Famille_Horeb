@@ -1,3 +1,4 @@
+import { changerMotDePasse } from '../data/adapters/compte-admin.js'
 import { blobVersDataUrl, dataUrlVersBlob, formaterPoids } from '../lib/image.js'
 import { activerRecuperation, marquerEnvoi } from '../lib/recuperation.js'
 import { construirePaquet, validerPaquet } from '../lib/sauvegarde.js'
@@ -337,6 +338,85 @@ export function monterAdminReglages({ racine, store }) {
     })
   }
 
+  /**
+   * Changement du mot de passe administrateur, enregistré en base Neon.
+   * Exige le mot de passe actuel : une session volée ne suffit pas.
+   */
+  function carteMotDePasse() {
+    let actuel = ''
+    let nouveau = ''
+    let confirmation = ''
+    const retour = el('p', { classe: 'muet petit', attrs: { 'aria-live': 'polite' } })
+
+    return el('section', {
+      classe: 'carte',
+      enfants: [
+        el('h2', { classe: 'section-titre', texte: 'Mot de passe administrateur' }),
+        el('p', {
+          classe: 'muet petit',
+          texte:
+            'Ce mot de passe ouvre l’espace responsable sur tous les appareils. Il est stocké sous forme d’empreinte en base, jamais en clair.',
+        }),
+        el('div', {
+          classe: 'pile--serre',
+          attrs: { style: 'margin-top:0.85rem' },
+          enfants: [
+            champ({
+              label: 'Mot de passe actuel',
+              nom: 'mdp-actuel',
+              type: 'password',
+              autocomplete: 'current-password',
+              onInput: (valeur) => {
+                actuel = valeur
+              },
+            }),
+            champ({
+              label: 'Nouveau mot de passe',
+              nom: 'mdp-nouveau',
+              type: 'password',
+              autocomplete: 'new-password',
+              aide: '8 caractères minimum.',
+              onInput: (valeur) => {
+                nouveau = valeur
+              },
+            }),
+            champ({
+              label: 'Confirme le nouveau mot de passe',
+              nom: 'mdp-confirmation',
+              type: 'password',
+              autocomplete: 'new-password',
+              onInput: (valeur) => {
+                confirmation = valeur
+              },
+            }),
+            retour,
+            el('button', {
+              classe: 'btn btn--secondaire btn--petit',
+              attrs: {
+                type: 'button',
+                onclick: async () => {
+                  retour.textContent = ''
+                  if (nouveau !== confirmation) {
+                    retour.textContent = 'Les deux mots de passe ne correspondent pas.'
+                    return
+                  }
+                  const resultat = await changerMotDePasse({ actuel, nouveau, confirmation })
+                  if (resultat.ok) {
+                    message = { niveau: 'succes', texte: 'Mot de passe administrateur mis à jour.' }
+                    rendre()
+                    return
+                  }
+                  retour.textContent = resultat.message ?? 'Changement impossible.'
+                },
+              },
+              texte: 'Changer le mot de passe',
+            }),
+          ],
+        }),
+      ],
+    })
+  }
+
   function rendre() {
     vider(racine)
     const corps = [
@@ -437,6 +517,7 @@ export function monterAdminReglages({ racine, store }) {
         classe: 'carte',
         enfants: [el('h2', { classe: 'section-titre', texte: 'Code d’accès' }), blocCode()],
       }),
+      carteMotDePasse(),
       panneau
         ? panneauCodeSecours({
             code: panneau.code,
@@ -485,4 +566,5 @@ export function monterAdminReglages({ racine, store }) {
 
   charger()
 }
+
 

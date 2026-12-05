@@ -49,16 +49,6 @@ export async function sessionServeur() {
   return Boolean(r.ok && r.donnees?.authentifie)
 }
 
-/**
- * Établit la session serveur à partir du secret admin.
- * @param {string} secret
- * @returns {Promise<boolean>}
- */
-export async function ouvrirSession(secret) {
-  const r = await appeler('/session', { method: 'POST', corps: { secret } })
-  return r.ok
-}
-
 /** Ferme la session serveur (déconnexion). */
 export async function fermerSession() {
   await appeler('/session', { method: 'DELETE' })
@@ -186,6 +176,7 @@ export async function supprimerFiche(id) {
 
 /** Clé localStorage : fiches déjà migrées vers le serveur. */
 export const MIGRATION_CLE = 'jconnect.migration.faite'
+
 
 
 

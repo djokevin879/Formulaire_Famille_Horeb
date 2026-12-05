@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { secretAdminConfigure } from '../../src/lib/admin-secret.js'
 import { verifierSecours } from '../../src/lib/recuperation.js'
 import { definirCode, definirRecuperation, genererCodeSecours } from '../../src/lib/verrou.js'
 import { monterAdminLogin } from '../../src/pages/admin-login.js'
@@ -10,9 +11,23 @@ vi.mock('../../src/lib/email.js', () => ({
 
 // La connexion ouvre aussi une session serveur : on la simule.
 vi.mock('../../src/data/adapters/api-client.js', () => ({
-  ouvrirSession: async () => true,
   fermerSession: async () => undefined,
   sessionServeur: async () => true,
+}))
+
+// Même chose pour le client de compte administrateur.
+vi.mock('../../src/data/adapters/compte-admin.js', () => ({
+  connecter: async () => ({ ok: true }),
+  demanderCodeReinitialisation: async () => ({ ok: true, code: '123456' }),
+  reinitialiserMotDePasse: async () => ({ ok: true }),
+}))
+
+// PBKDF2 à 150 000 itérations est lent sous jsdom : les tests de parcours
+// n'ont pas besoin de la vraie dérivation (couverte par tests/lib/verrou.test.js).
+vi.mock('../../src/lib/admin-secret.js', () => ({
+  secretAdminConfigure: vi.fn(() => true),
+  verifierSecretAdmin: async (saisie) => saisie === 'Secret-Admin-Test-2026!',
+  indiceDuSel: () => 'test',
 }))
 
 const SECRET = 'Secret-Admin-Test-2026!'
@@ -84,18 +99,18 @@ describe('connexion responsable', () => {
 
     remplir(racine, 'secret', SECRET)
     valider(racine)
-    await attendre(() => onSucces.mock.calls.length > 0)
+    await attendre(() => onSucces.mock.calls.length > 0, 10000)
     expect(sessionStorage.getItem('jconnect.acces')).toBeTruthy()
-  })
+  }, 30000)
 
   it('échoue fermé si aucun secret admin n’est configuré', async () => {
-    vi.stubEnv('VITE_ADMIN_HASH', '')
-    vi.stubEnv('VITE_ADMIN_SEL', '')
+    vi.mocked(secretAdminConfigure).mockReturnValue(false)
     const racine = document.createElement('div')
     monterAdminLogin({ racine, store: fauxStore(), onSucces: vi.fn() })
     await attendre(() => /non configur/i.test(racine.textContent))
     expect(racine.querySelector('[name="secret"]')).toBeNull()
     expect(racine.querySelector('form')).toBeNull()
+    vi.mocked(secretAdminConfigure).mockReturnValue(true)
   })
 
   it('refuse un code de secours erroné sans toucher à l’empreinte', async () => {
@@ -165,3 +180,7 @@ describe('connexion responsable', () => {
     expect(await verifierSecours(store, 'AAAA-BBBB-CCCC')).toBe(false)
   }, 30000)
 })
+
+
+
+

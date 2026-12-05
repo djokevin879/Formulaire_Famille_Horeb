@@ -44,6 +44,22 @@ export async function envoyerRappelSecret(indice, date = new Date()) {
 }
 
 /**
+ * Envoie le code de réinitialisation par EmailJS.
+ * Le mail contient le code à 6 chiffres ; il n'est jamais affiché à l'écran.
+ * @param {string} code
+ * @param {Date} [date]
+ * @returns {Promise<ResultatEnvoi>}
+ */
+export async function envoyerCodeReinitialisation(code, date = new Date()) {
+  return envoyer({
+    code_secours: code,
+    date_envoi: date.toLocaleString('fr-FR'),
+    reinitialisation: 'oui',
+    objet: 'J-Connect — code de réinitialisation',
+  })
+}
+
+/**
  * @param {Record<string, string>} parametres
  * @returns {Promise<ResultatEnvoi>}
  */

@@ -20,10 +20,6 @@ export function secretAdminConfigure() {
   return Boolean(lire('VITE_ADMIN_HASH') && lire('VITE_ADMIN_SEL'))
 }
 
-/** Identifiant court et non secret de la configuration (pour cloisonner les compteurs). */
-export function indiceDuSel() {
-  return lire('VITE_ADMIN_SEL').slice(0, 8) || 'defaut'
-}
 
 /**
  * Vérifie le secret saisi contre l'empreinte embarquée.
@@ -35,3 +31,4 @@ export async function verifierSecretAdmin(secret) {
   if (typeof secret !== 'string' || !secret.trim()) return false
   return verifierCode(secret, lire('VITE_ADMIN_HASH'), lire('VITE_ADMIN_SEL'))
 }
+

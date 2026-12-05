@@ -62,3 +62,25 @@ CREATE INDEX IF NOT EXISTS membres_nom_idx    ON membres (nom);
 
 -- `code` est une colonne générée : hors de l'INSERT (api/_lib/db.js l'exclut
 -- via COLONNES et relit numero/code dans le RETURNING).
+
+-- ---------------------------------------------------------------------------
+-- Configuration administrateur : mot de passe actif + code de réinitialisation
+-- ---------------------------------------------------------------------------
+-- Une seule ligne (id = 1). Tant qu'elle n'existe pas, l'application utilise
+-- ADMIN_HASH / ADMIN_SEL des variables d'environnement, puis amorce la ligne.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS admin_config (
+  id                SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  mdp_hash          TEXT NOT NULL,
+  mdp_sel           TEXT NOT NULL,
+  reset_hash        TEXT,
+  reset_sel         TEXT,
+  reset_expire_le   TIMESTAMPTZ,
+  reset_tentatives  SMALLINT NOT NULL DEFAULT 0,
+  maj_le            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  mdp_modifie_le    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- La trace la plus récente du changement de mot de passe, utile en audit.
+CREATE INDEX IF NOT EXISTS admin_config_maj_idx ON admin_config (maj_le);

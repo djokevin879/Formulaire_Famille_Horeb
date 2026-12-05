@@ -1,7 +1,10 @@
-import { ouvrirSession } from '../data/adapters/api-client.js'
-import { indiceDuSel, secretAdminConfigure, verifierSecretAdmin } from '../lib/admin-secret.js'
-import { envoyerRappelSecret } from '../lib/email.js'
-import { gardeEnvoi, indiceRappel, noterEnvoi, statutEnvoi } from '../lib/rappel-admin.js'
+import {
+  connecter,
+  demanderCodeReinitialisation,
+  reinitialiserMotDePasse,
+} from '../data/adapters/compte-admin.js'
+import { secretAdminConfigure, verifierSecretAdmin } from '../lib/admin-secret.js'
+import { envoyerCodeReinitialisation } from '../lib/email.js'
 import { verifierSecours } from '../lib/recuperation.js'
 import {
   debloquerSession,
@@ -14,6 +17,7 @@ import { champ } from '../ui/champ.js'
 import { panneauCodeSecours } from '../ui/code-secours.js'
 import { monterCoquille } from '../ui/coquille.js'
 import { alerte, el, vider } from '../ui/dom.js'
+import { ecranRappel } from './ecran-rappel.js'
 
 const MAX_ECHECS = 5
 const ATTENTE_MS = 30_000
@@ -67,11 +71,19 @@ export function monterAdminLogin({ racine, store, onSucces }) {
   let attenteSecretJusqua = lireSession(CLE_ATTENTE_SECRET)
   /** @type {ReturnType<typeof setTimeout>|null} */
   let minuteur = null
-  let saisie = { secret: '', code: '', secours: '', nouveau: '', nouveauConfirmation: '' }
+  let saisie = {
+    secret: '',
+    code: '',
+    secours: '',
+    nouveau: '',
+    nouveauConfirmation: '',
+    codeOtp: '',
+  }
   let codeSecours = ''
   /** @type {{niveau: 'info'|'succes'|'erreur', texte: string}|null} */
   let retourRappel = null
-  const cleRappel = `jconnect.rappel.${indiceDuSel()}`
+  /** @type {{codeDemande: boolean, envoi: {ok: boolean, raison?: string}|null}} */
+  let recuperation = { codeDemande: false, envoi: null }
 
   const secondesRestantes = () => Math.max(0, Math.ceil((attenteJusqua - Date.now()) / 1000))
 
@@ -110,12 +122,12 @@ export function monterAdminLogin({ racine, store, onSucces }) {
         return `Trop de tentatives. Réessaie dans ${Math.ceil(ATTENTE_MS / 1000)} s.`
       }
       ecrireSession(CLE_ECHECS_SECRET, echecsSecret)
-      return 'Secret incorrect.'
+      return 'Mot de passe incorrect.'
     }
     // Ouvre la session serveur : les fiches viennent de Neon, protégées par
     // un cookie HttpOnly. Sans elle, l'annuaire resterait vide.
-    const session = await ouvrirSession(secret)
-    if (!session) return 'Connexion serveur impossible. Vérifie ta connexion.'
+    const session = await connecter(secret)
+    if (!session.ok) return session.message ?? 'Connexion serveur impossible.'
     echecsSecret = 0
     attenteSecretJusqua = 0
     effacerSession(CLE_ECHECS_SECRET)
@@ -221,6 +233,7 @@ export function monterAdminLogin({ racine, store, onSucces }) {
     else if (modeAvant === 'connexion') resultat = await deverrouiller(saisie.code)
     else if (modeAvant === 'oubli') resultat = await verifierOubli(saisie.secours)
     else if (modeAvant === 'nouveau') resultat = await definirNouveauCode(saisie.nouveau, saisie.nouveauConfirmation)
+    else if (modeAvant === 'rappel') resultat = await validerReinitialisation()
 
     enCours = false
     if (resultat) {
@@ -236,35 +249,48 @@ export function monterAdminLogin({ racine, store, onSucces }) {
   }
 
   /**
-   * Demande l'envoi d'un indice (jamais le secret) après garde anti-abus.
-   * @param {string} indice
+   * Demande un code de réinitialisation côté serveur, puis l'envoie par email.
    * @returns {Promise<void>}
    */
-  async function demanderRappel(indice) {
-    const garde = gardeEnvoi(cleRappel)
-    if (!garde.ok) {
-      retourRappel = {
-        niveau: 'erreur',
-        texte:
-          garde.raison === 'delai'
-            ? `Un envoi vient d’être demandé. Réessaie dans ${Math.max(1, Math.ceil((garde.restantMs ?? 0) / 60000))} min.`
-            : 'Trop de demandes d’envoi sur 24 h. Régénère le secret depuis un poste de confiance.',
-      }
+  async function demanderRappel() {
+    retourRappel = { niveau: 'info', texte: 'Demande en cours…' }
+    rendre()
+    const demande = await demanderCodeReinitialisation()
+    if (!demande.ok) {
+      retourRappel = { niveau: 'erreur', texte: demande.message ?? 'Demande impossible.' }
       rendre()
       return
     }
-    noterEnvoi(cleRappel)
-    const envoye = await envoyerRappelSecret(indice)
-    retourRappel = envoye.ok
-      ? {
-          niveau: 'succes',
+    // Le code n'est jamais affiché ici : il part par email via EmailJS.
+    const envoi = await envoyerCodeReinitialisation(demande.code ?? '')
+    recuperation = { codeDemande: true, envoi }
+    retourRappel = envoi.ok
+      ? { niveau: 'succes', texte: 'Code envoyé par email. Il expire dans 15 minutes.' }
+      : {
+          niveau: 'erreur',
           texte:
-            'Indice envoyé sur le mailbox du responsable. Un mail seul ne permet pas d’entrer : le secret complet n’a pas été transmis.',
+            envoi.raison === 'non-configure'
+              ? 'EmailJS n’est pas configuré : demande le code au responsable.'
+              : 'Envoi impossible. Réessaie dans un instant.',
         }
-      : envoye.raison === 'non-configure'
-        ? { niveau: 'erreur', texte: 'Envoi non configuré sur cette installation.' }
-        : { niveau: 'erreur', texte: 'Envoi impossible. Réessaie plus tard.' }
     rendre()
+  }
+
+  /** Phase 2 : code reçu + nouveau mot de passe. */
+  async function validerReinitialisation() {
+    if (saisie.nouveau !== saisie.nouveauConfirmation) {
+      return 'Les deux mots de passe ne correspondent pas.'
+    }
+    const resultat = await reinitialiserMotDePasse({
+      code: saisie.codeOtp,
+      motDePasse: saisie.nouveau,
+      confirmation: saisie.nouveauConfirmation,
+    })
+    if (!resultat.ok) return resultat.message ?? 'Réinitialisation impossible.'
+    // Le serveur ouvre la session : on débloque aussi le verrou d'écran local.
+    debloquerSession()
+    onSucces?.()
+    return null
   }
 
   function terminerPanneau() {
@@ -278,12 +304,12 @@ export function monterAdminLogin({ racine, store, onSucces }) {
       case 'secret':
         return {
           titre: 'Accès responsable',
-          sousTitre: 'Saisis le secret d’administration défini par le responsable. Aucun accès ne peut être créé ici.',
+          sousTitre: 'Saisis le mot de passe administrateur pour consulter et modifier l’annuaire.',
         }
       case 'nonConfigure':
         return {
           titre: 'Espace responsable indisponible',
-          sousTitre: 'Secret d’administration non configuré pour cette installation. Contacte le responsable.',
+          sousTitre: 'Mot de passe administrateur non configuré pour cette installation. Contacte le responsable.',
         }
       case 'oubli':
         return {
@@ -303,9 +329,9 @@ export function monterAdminLogin({ racine, store, onSucces }) {
         }
       case 'rappel':
         return {
-          titre: 'Secret d’administration oublié',
+          titre: 'Mot de passe oublié',
           sousTitre:
-            'Nous pouvons envoyer un indice sur le mailbox du responsable. Le secret complet n’est jamais transmis.',
+            'Nous pouvons t’envoyer un code de vérification par email, puis tu choisiras un nouveau mot de passe.',
         }
       default:
         return {
@@ -313,6 +339,28 @@ export function monterAdminLogin({ racine, store, onSucces }) {
           sousTitre: 'Saisis ton code pour consulter et modifier l’annuaire.',
         }
     }
+  }
+
+  /**
+   * Bouton « afficher / masquer » pour le champ mot de passe courant.
+   * Ne duplique pas le champ : agit sur le premier `input[type=password]`.
+   * @param {HTMLElement} formulaire
+   */
+  function boutonAfficher(formulaire) {
+    const bascule = el('button', {
+      classe: 'btn btn--fantome btn--petit',
+      attrs: { type: 'button', style: 'margin-top:0.4rem', 'aria-pressed': 'false' },
+      texte: 'Afficher',
+    })
+    bascule.addEventListener('click', () => {
+      const zone = formulaire.querySelector('input[type="password"], input[type="text"][name="secret"]')
+      if (!zone) return
+      const visible = zone.getAttribute('type') === 'text'
+      zone.setAttribute('type', visible ? 'password' : 'text')
+      bascule.setAttribute('aria-pressed', visible ? 'false' : 'true')
+      bascule.textContent = visible ? 'Afficher' : 'Masquer'
+    })
+    return bascule
   }
 
   /** @returns {HTMLElement} */
@@ -323,17 +371,18 @@ export function monterAdminLogin({ racine, store, onSucces }) {
     if (mode === 'secret') {
       formulaire.append(
         champ({
-          label: 'Secret d’administration',
+          label: 'Mot de passe',
           nom: 'secret',
           type: 'password',
           valeur: saisie.secret,
           requis: true,
           autocomplete: 'current-password',
-          aide: 'Communiqué par le responsable. Identique sur tous les appareils.',
+          aide: 'Mot de passe administrateur, communiqué par le responsable.',
           onInput: (valeur) => {
             saisie = { ...saisie, secret: valeur }
           },
         }),
+        boutonAfficher(formulaire),
       )
     } else if (mode === 'connexion') {
       formulaire.append(
@@ -432,7 +481,7 @@ export function monterAdminLogin({ racine, store, onSucces }) {
           attrs: { style: 'margin-top:0.9rem;text-align:center' },
           enfants: [
             el('a', {
-              texte: 'Secret oublié ?',
+              texte: 'Mot de passe oublié ?',
               attrs: {
                 href: '#',
                 'data-action': 'rappel',
@@ -551,65 +600,34 @@ export function monterAdminLogin({ racine, store, onSucces }) {
     if (erreur) enfants.push(alerte('erreur', erreur))
 
     if (mode === 'rappel') {
-      const statut = statutEnvoi(cleRappel)
-      const garde = gardeEnvoi(cleRappel)
-      const boutonEnvoyer = el('button', {
-        classe: 'btn btn--large',
-        attrs: {
-          type: 'button',
-          style: 'margin-top:1rem',
-          disabled: garde.ok ? null : true,
-          onclick: () => demanderRappel(indiceRappel(saisie.secret)),
+      const panneau = ecranRappel({
+        retour: retourRappel,
+        codeDemande: recuperation.codeDemande,
+        codeOtp: saisie.codeOtp,
+        nouveau: saisie.nouveau,
+        confirmation: saisie.nouveauConfirmation,
+        demander: () => demanderRappel(),
+        surCode: (valeur) => {
+          saisie = { ...saisie, codeOtp: valeur }
         },
-        texte: garde.ok
-          ? 'Envoyer un indice par email'
-          : garde.raison === 'delai'
-            ? `Réessaie dans ${Math.max(1, Math.ceil((garde.restantMs ?? 0) / 60000))} min`
-            : 'Plafond de 2 envois sur 24 h atteint',
+        surNouveau: (valeur) => {
+          saisie = { ...saisie, nouveau: valeur }
+        },
+        surConfirmation: (valeur) => {
+          saisie = { ...saisie, nouveauConfirmation: valeur }
+        },
+        liens: [],
       })
-      enfants.push(
-        el('div', {
-          classe: 'pile--serre',
-          enfants: [
-            el('label', {
-              classe: 'champ',
-              enfants: [
-                el('span', { texte: 'Indice à mémoriser (facultatif)' }),
-                (() => {
-                  const zone = el('input', {
-                    attrs: {
-                      type: 'text',
-                      name: 'indice',
-                      autocomplete: 'off',
-                      placeholder: 'Ex. mon secret commence par 8QHk',
-                      value: saisie.secret,
-                    },
-                  })
-                  zone.addEventListener('input', () => {
-                    saisie = { ...saisie, secret: zone.value }
-                  })
-                  return zone
-                })(),
-              ],
-            }),
-            statut
-              ? el('div', {
-                  classe: 'alerte alerte--info',
-                  texte: `Dernière demande d’envoi : ${statut.dernier} (${statut.nombre} sur 24 h).`,
-                })
-              : null,
-            retourRappel ? alerte(retourRappel.niveau, retourRappel.texte) : null,
-            boutonEnvoyer,
-            el('div', {
-              classe: 'alerte alerte--attention',
-              attrs: { style: 'margin-top:1rem' },
-              texte:
-                'Seul un indice court (début, fin, longueur) est envoyé. Le secret complet ne quitte jamais ton appareil. Une boîte mail compromise ne suffit donc pas à entrer.',
-            }),
-          ].filter(Boolean),
-        }),
-      )
-      enfants.push(...liensSecondaires(), lienPublic)
+      // Le bouton de soumission est dans le panneau : on écoute ici, car
+      // `soumettre` doit rester accroché au gestionnaire global.
+      panneau.addEventListener('click', (evenement) => {
+        const cible = /** @type {HTMLElement} */ (evenement.target)
+        if (cible?.closest?.('button[type="submit"]')) {
+          evenement.preventDefault()
+          soumettre(/** @type {Event} */ (evenement))
+        }
+      })
+      enfants.push(panneau, ...liensSecondaires(), lienPublic)
       monterCoquille({
         racine,
         etroit: true,
@@ -654,6 +672,8 @@ export function monterAdminLogin({ racine, store, onSucces }) {
 
   demarrer()
 }
+
+
 
 
 
