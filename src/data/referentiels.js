@@ -140,14 +140,14 @@ export const MOIS = [
   'décembre',
 ]
 
-export const CONSENTEMENT_VERSION = '2026-11-30'
+export const CONSENTEMENT_VERSION = '2026-12-05'
 
 export const CONSENTEMENT_TEXTE =
   'Je certifie l’exactitude des informations fournies et j’accepte qu’elles soient ' +
-  'enregistrées dans la base de données interne de la JADCI (photo, anniversaire, ' +
+  'transmises et conservées sur un serveur sécurisé de la JADCI (photo, anniversaire, ' +
   'contacts, statut spirituel, situation à Bouaké) uniquement pour la gestion et ' +
-  'l’organisation des activités de la jeunesse. Pour les mineurs, l’autorisation ' +
-  'd’un parent ou tuteur est requise.'
+  'l’organisation des activités de la jeunesse, et accessibles aux seuls responsables ' +
+  'désignés. Pour les mineurs, l’autorisation d’un parent ou tuteur est requise.'
 
 /**
  * Libellé lisible d'une valeur, ou la valeur brute si elle est inconnue.

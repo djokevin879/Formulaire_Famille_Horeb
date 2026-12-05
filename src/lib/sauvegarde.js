@@ -49,7 +49,7 @@ export function validerPaquet(paquet) {
     if (!identifie) erreurs.push(`Fiche ${index + 1} : ni nom ni code.`)
 
     // `__proto__`, `constructor`, etc. ne sont jamais acceptés comme clés connues.
-    if (Object.prototype.hasOwnProperty.call(membre, '__proto__') || Object.prototype.hasOwnProperty.call(membre, 'constructor')) {
+    if (Object.hasOwn(membre, '__proto__') || Object.hasOwn(membre, 'constructor')) {
       erreurs.push(`Fiche ${index + 1} : clé interdite.`)
     }
 

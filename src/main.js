@@ -1,6 +1,7 @@
 import './styles.css'
 import './effets.css'
-import { creerStoreIndexedDB } from './data/adapters/indexeddb.js'
+import { creerStoreApi } from './data/adapters/api.js'
+import { sessionServeur } from './data/adapters/api-client.js'
 import { setStore } from './data/store.js'
 import { estDebloque, toucherSession } from './lib/verrou.js'
 import { monterAdminFiche } from './pages/admin-fiche.js'
@@ -14,7 +15,7 @@ import { demarrerEffets } from './ui/effets.js'
 import { scene3d } from './ui/scene3d.js'
 
 const racine = document.getElementById('app')
-const store = setStore(creerStoreIndexedDB())
+const store = setStore(creerStoreApi())
 
 // Fond vivant + effets visuels additifs (aucune incidence sur le contenu).
 const fondVivant = document.createElement('div')
@@ -31,8 +32,18 @@ store.init().catch((erreur) => {
 
 /** Enveloppe une page responsable derrière le verrou local. */
 function protege(monterPage) {
-  return ({ parametres }) => {
+  return async ({ parametres }) => {
     if (!estDebloque()) {
+      monterAdminLogin({
+        racine,
+        store,
+        onSucces: () => window.dispatchEvent(new Event('hashchange')),
+      })
+      return
+    }
+    // Le verrou local ne suffit plus : les fiches vivent sur le serveur, qui
+    // exige sa propre session. On la vérifie à chaque navigation protégée.
+    if (!(await sessionServeur())) {
       monterAdminLogin({
         racine,
         store,
@@ -93,3 +104,5 @@ demarrerRouteur({
     racine.append(principal)
   },
 })
+
+

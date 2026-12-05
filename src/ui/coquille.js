@@ -1,3 +1,4 @@
+import { fermerSession } from '../data/adapters/api-client.js'
 import { verrouillerSession } from '../lib/verrou.js'
 import { naviguer } from '../router.js'
 import { el, icone } from './dom.js'
@@ -72,7 +73,10 @@ export function actionsAdmin({ surVerrouiller } = {}) {
       classe: 'btn btn--secondaire btn--petit',
       attrs: {
         type: 'button',
-        onclick: () => {
+        onclick: async () => {
+          // Ferme AUSSI la session serveur : le cookie HttpOnly ne peut pas
+          // être supprimé depuis le JavaScript de la page.
+          await fermerSession().catch(() => {})
           verrouillerSession()
           surVerrouiller?.()
           naviguer('/admin')

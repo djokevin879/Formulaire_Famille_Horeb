@@ -129,9 +129,9 @@ export function monterAdminReglages({ racine, store }) {
 
   function demanderReinitialisation() {
     ouvrirModale({
-      titre: 'Réinitialiser l’accès et les données ?',
+      titre: 'Réinitialiser l’accès de ce navigateur ?',
       description:
-        'Le code d’accès, toutes les fiches et les photos enregistrées sur cet appareil seront effacés. Pense à télécharger une sauvegarde avant.',
+        'Seuls le code d’accès, le code de secours et le brouillon de CE navigateur seront effacés. Les fiches des membres restent sur le serveur et ne sont pas touchées.',
       actions: (fermer) => [
         el('button', {
           classe: 'btn btn--secondaire',
@@ -464,11 +464,12 @@ export function monterAdminReglages({ racine, store }) {
           el('h2', { classe: 'section-titre', texte: 'Zone sensible' }),
           el('p', {
             classe: 'muet petit',
-            texte: 'Efface le code et toutes les données locales. Action irréversible.',
+            texte:
+              'Efface le code d’accès, le code de secours et le brouillon de ce navigateur. Les fiches enregistrées sur le serveur ne sont pas touchées.',
           }),
           el('button', {
             classe: 'btn btn--danger btn--petit',
-            texte: 'Réinitialiser le verrou et effacer les données',
+            texte: 'Réinitialiser l’accès de ce navigateur',
             attrs: { type: 'button', style: 'margin-top:0.6rem', onclick: demanderReinitialisation },
           }),
         ],
@@ -484,3 +485,4 @@ export function monterAdminReglages({ racine, store }) {
 
   charger()
 }
+

@@ -1,3 +1,4 @@
+import { ouvrirSession } from '../data/adapters/api-client.js'
 import { indiceDuSel, secretAdminConfigure, verifierSecretAdmin } from '../lib/admin-secret.js'
 import { envoyerRappelSecret } from '../lib/email.js'
 import { gardeEnvoi, indiceRappel, noterEnvoi, statutEnvoi } from '../lib/rappel-admin.js'
@@ -111,6 +112,10 @@ export function monterAdminLogin({ racine, store, onSucces }) {
       ecrireSession(CLE_ECHECS_SECRET, echecsSecret)
       return 'Secret incorrect.'
     }
+    // Ouvre la session serveur : les fiches viennent de Neon, protégées par
+    // un cookie HttpOnly. Sans elle, l'annuaire resterait vide.
+    const session = await ouvrirSession(secret)
+    if (!session) return 'Connexion serveur impossible. Vérifie ta connexion.'
     echecsSecret = 0
     attenteSecretJusqua = 0
     effacerSession(CLE_ECHECS_SECRET)
@@ -649,3 +654,6 @@ export function monterAdminLogin({ racine, store, onSucces }) {
 
   demarrer()
 }
+
+
+

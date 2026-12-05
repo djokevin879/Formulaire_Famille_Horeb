@@ -8,6 +8,13 @@ vi.mock('../../src/lib/email.js', () => ({
   envoyerCodeSecours: async () => ({ ok: false, raison: 'non-configure' }),
 }))
 
+// La connexion ouvre aussi une session serveur : on la simule.
+vi.mock('../../src/data/adapters/api-client.js', () => ({
+  ouvrirSession: async () => true,
+  fermerSession: async () => undefined,
+  sessionServeur: async () => true,
+}))
+
 const SECRET = 'Secret-Admin-Test-2026!'
 
 const fauxStore = () => {

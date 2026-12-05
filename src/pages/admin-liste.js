@@ -255,7 +255,7 @@ export function monterAdminListe({ racine, store }) {
       membres = await store.listerMembres()
       erreur = null
     } catch (_) {
-      erreur = 'Impossible de lire les fiches enregistrées sur cet appareil.'
+      erreur = 'Impossible de lire les fiches depuis le serveur. Vérifie ta connexion et reconnecte-toi.'
     }
     chargement = false
     rendre()

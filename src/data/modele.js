@@ -19,6 +19,49 @@ import {
 
 export const SUGGESTION_MAX = 1000
 
+/**
+ * @typedef {object} Membre
+ * @property {string} id
+ * @property {number|null} numero
+ * @property {string} code
+ * @property {Blob|null} photo
+ * @property {string} nom
+ * @property {string} prenoms
+ * @property {string} sexe
+ * @property {string} tranche_age
+ * @property {number|null} anniversaire_jour
+ * @property {number|null} anniversaire_mois
+ * @property {string} whatsapp
+ * @property {string} telephone_secondaire
+ * @property {string} quartier
+ * @property {string} presence_bouake
+ * @property {string} presence_precision
+ * @property {string} raison_presence
+ * @property {string} raison_precision
+ * @property {string} situation_matrimoniale
+ * @property {string} anciennete
+ * @property {string[]} statut_spirituel
+ * @property {string[]} departements
+ * @property {boolean} poste_bureau
+ * @property {string} poste_bureau_precision
+ * @property {string} situation_pro
+ * @property {string} niveau_etudes
+ * @property {string} filiere
+ * @property {string} etablissement
+ * @property {string[]} competences
+ * @property {string} competence_autre
+ * @property {string} suggestion
+ * @property {string} frequence
+ * @property {string[]} activites
+ * @property {string} activite_autre
+ * @property {boolean} consentement
+ * @property {string} consentement_le
+ * @property {string} consentement_version
+ * @property {string} cree_le
+ * @property {string} maj_le
+ * @property {boolean} [a_photo]
+ */
+
 /** Fiche vierge : toutes les clés existent, aucune valeur utile. */
 export function brouillonVide() {
   return {
@@ -102,7 +145,7 @@ export function normaliser(brouillon) {
   const base = { ...defauts }
   if (brouillon && typeof brouillon === 'object') {
     for (const cle of CLES_MEMBRE) {
-      if (Object.prototype.hasOwnProperty.call(brouillon, cle)) base[cle] = brouillon[cle]
+      if (Object.hasOwn(brouillon, cle)) base[cle] = brouillon[cle]
     }
   }
   const propre_ = { ...base }
