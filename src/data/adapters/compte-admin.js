@@ -39,13 +39,16 @@ async function poster(chemin, corps = {}) {
 
 /**
  * Ouvre la session avec un mot de passe.
+ * `refus: true` uniquement quand le serveur dit explicitement « incorrect » (401) :
+ * une panne réseau ne doit pas consommer une tentative.
  * @param {string} motDePasse
- * @returns {Promise<{ok: boolean, message?: string}>}
+ * @returns {Promise<{ok: boolean, refus?: boolean, message?: string}>}
  */
 export async function connecter(motDePasse) {
   const r = await poster('/session', { secret: motDePasse })
   if (r.ok) return { ok: true }
-  return { ok: false, message: r.donnees?.erreur ?? 'Connexion impossible.' }
+  if (r.statut === 401) return { ok: false, refus: true, message: r.donnees?.erreur ?? 'Mot de passe incorrect.' }
+  return { ok: false, refus: false, message: r.donnees?.erreur ?? 'Connexion au serveur impossible.' }
 }
 
 /**

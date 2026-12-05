@@ -3,7 +3,7 @@ import {
   demanderCodeReinitialisation,
   reinitialiserMotDePasse,
 } from '../data/adapters/compte-admin.js'
-import { secretAdminConfigure, verifierSecretAdmin } from '../lib/admin-secret.js'
+import { secretAdminConfigure } from '../lib/admin-secret.js'
 import { envoyerCodeReinitialisation } from '../lib/email.js'
 import { verifierSecours } from '../lib/recuperation.js'
 import {
@@ -102,8 +102,12 @@ export function monterAdminLogin({ racine, store, onSucces }) {
   }
 
   /**
-   * Vérifie le secret partagé défini au build. Aucun verrou n'est créé ici :
-   * l'accès est accordé par le secret, pas par une auto-inscription locale.
+   * Connexion : le serveur fait foi.
+   *
+   * `POST /api/session` vérifie le mot de passe contre `admin_config` en base
+   * (repli `ADMIN_HASH`/`ADMIN_SEL` uniquement tant qu'aucune ligne n'existe).
+   * Aucune comparaison locale n'est faite ici : `VITE_ADMIN_HASH` est figé au
+   * build, donc obsolète dès le premier changement de mot de passe.
    * @param {string} secret
    * @returns {Promise<string|null>}
    */
@@ -111,23 +115,23 @@ export function monterAdminLogin({ racine, store, onSucces }) {
     if (Date.now() < attenteSecretJusqua) {
       return `Trop de tentatives. Réessaie dans ${Math.max(0, Math.ceil((attenteSecretJusqua - Date.now()) / 1000))} s.`
     }
-    const ok = await avecVerrouNavigateur('jconnect-deverrouiller', () => verifierSecretAdmin(secret))
-    if (!ok) {
-      echecsSecret += 1
-      if (echecsSecret >= MAX_ECHECS) {
-        attenteSecretJusqua = Date.now() + ATTENTE_MS
-        echecsSecret = 0
-        ecrireSession(CLE_ATTENTE_SECRET, attenteSecretJusqua)
-        ecrireSession(CLE_ECHECS_SECRET, 0)
-        return `Trop de tentatives. Réessaie dans ${Math.ceil(ATTENTE_MS / 1000)} s.`
+    const session = await avecVerrouNavigateur('jconnect-deverrouiller', () => connecter(secret))
+    if (!session.ok) {
+      if (session.refus) {
+        echecsSecret += 1
+        if (echecsSecret >= MAX_ECHECS) {
+          attenteSecretJusqua = Date.now() + ATTENTE_MS
+          echecsSecret = 0
+          ecrireSession(CLE_ATTENTE_SECRET, attenteSecretJusqua)
+          ecrireSession(CLE_ECHECS_SECRET, 0)
+          return `Trop de tentatives. Réessaie dans ${Math.ceil(ATTENTE_MS / 1000)} s.`
+        }
+        ecrireSession(CLE_ECHECS_SECRET, echecsSecret)
+        return session.message ?? 'Mot de passe incorrect.'
       }
-      ecrireSession(CLE_ECHECS_SECRET, echecsSecret)
-      return 'Mot de passe incorrect.'
+      // Erreur réseau ou serveur : ce n'est pas un échec d'authentification.
+      return session.message ?? 'Connexion au serveur impossible. Réessaie dans un instant.'
     }
-    // Ouvre la session serveur : les fiches viennent de Neon, protégées par
-    // un cookie HttpOnly. Sans elle, l'annuaire resterait vide.
-    const session = await connecter(secret)
-    if (!session.ok) return session.message ?? 'Connexion serveur impossible.'
     echecsSecret = 0
     attenteSecretJusqua = 0
     effacerSession(CLE_ECHECS_SECRET)
@@ -672,6 +676,7 @@ export function monterAdminLogin({ racine, store, onSucces }) {
 
   demarrer()
 }
+
 
 
 

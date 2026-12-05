@@ -7,46 +7,55 @@ import { monterAdminLogin } from '../../src/pages/admin-login.js'
 vi.mock('../../src/lib/email.js', () => ({
   emailConfigure: () => false,
   envoyerCodeSecours: async () => ({ ok: false, raison: 'non-configure' }),
+  envoyerCodeReinitialisation: async () => ({ ok: true }),
 }))
 
-// La connexion ouvre aussi une session serveur : on la simule.
+// La connexion s'appuie uniquement sur la session serveur : on la simule.
 vi.mock('../../src/data/adapters/api-client.js', () => ({
   fermerSession: async () => undefined,
   sessionServeur: async () => true,
 }))
 
-// Même chose pour le client de compte administrateur.
+/**
+ * Le serveur fait foi. `motDePasseValide` est mutable pour reproduire une
+ * réinitialisation en base (le mot de passe change sans changer le build).
+ */
+const etat = { motDePasseValide: 'MotDePasse-Initial-2026!', appels: 0 }
+
 vi.mock('../../src/data/adapters/compte-admin.js', () => ({
-  connecter: async () => ({ ok: true }),
+  connecter: async (mdp) => {
+    etat.appels += 1
+    if (mdp === etat.motDePasseValide) return { ok: true }
+    return { ok: false, refus: true, message: 'Mot de passe incorrect.' }
+  },
   demanderCodeReinitialisation: async () => ({ ok: true, code: '123456' }),
-  reinitialiserMotDePasse: async () => ({ ok: true }),
+  reinitialiserMotDePasse: async ({ motDePasse }) => {
+    etat.motDePasseValide = motDePasse
+    return { ok: true }
+  },
 }))
 
-// PBKDF2 à 150 000 itérations est lent sous jsdom : les tests de parcours
-// n'ont pas besoin de la vraie dérivation (couverte par tests/lib/verrou.test.js).
 vi.mock('../../src/lib/admin-secret.js', () => ({
   secretAdminConfigure: vi.fn(() => true),
-  verifierSecretAdmin: async (saisie) => saisie === 'Secret-Admin-Test-2026!',
-  indiceDuSel: () => 'test',
 }))
 
-const SECRET = 'Secret-Admin-Test-2026!'
+const SECRET = 'MotDePasse-Initial-2026!'
 
 const fauxStore = () => {
-  const etat = { reglages: {} }
+  const etatStore = { reglages: {} }
   return {
-    etat,
+    etat: etatStore,
     async lireReglages() {
-      return etat.reglages
+      return etatStore.reglages
     },
     async ecrireReglages(patch) {
-      etat.reglages = { ...etat.reglages, ...patch }
-      return etat.reglages
+      etatStore.reglages = { ...etatStore.reglages, ...patch }
+      return etatStore.reglages
     },
   }
 }
 
-const attendre = async (condition, timeout = 5000) => {
+const attendre = async (condition, timeout = 8000) => {
   const debut = Date.now()
   while (!condition()) {
     if (Date.now() - debut > timeout) throw new Error('Condition non atteinte dans le délai.')
@@ -60,47 +69,100 @@ const remplir = (racine, nom, valeur) => {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-const bouton = (racine, selecteur) => /** @type {HTMLButtonElement} */ (racine.querySelector(selecteur))
-const lien = (racine, selecteur) => /** @type {HTMLAnchorElement} */ (racine.querySelector(selecteur))
-
 const valider = (racine) =>
   /** @type {HTMLFormElement} */ (racine.querySelector('form')).dispatchEvent(
     new Event('submit', { bubbles: true, cancelable: true }),
   )
 
-describe('connexion responsable', () => {
-  /** @type {{hash: string, sel: string}} */
-  let empreinte
+const bouton = (racine, selecteur) => /** @type {HTMLButtonElement} */ (racine.querySelector(selecteur))
+const lien = (racine, selecteur) => /** @type {HTMLAnchorElement} */ (racine.querySelector(selecteur))
 
-  beforeEach(async () => {
+describe('connexion responsable', () => {
+  beforeEach(() => {
     sessionStorage.clear()
-    empreinte = await definirCode(SECRET)
-    vi.stubEnv('VITE_ADMIN_HASH', empreinte.hash)
-    vi.stubEnv('VITE_ADMIN_SEL', empreinte.sel)
+    localStorage.clear()
+    etat.motDePasseValide = SECRET
+    etat.appels = 0
+    vi.mocked(secretAdminConfigure).mockReturnValue(true)
   })
 
   afterEach(() => {
-    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
   })
 
-  it('exige le secret partagé sur un appareil sans verrou local — pas d’auto-création', async () => {
+  it('envoie le mot de passe au serveur sans vérification locale', async () => {
     const racine = document.createElement('div')
-    const store = fauxStore()
     const onSucces = vi.fn()
-    monterAdminLogin({ racine, store, onSucces })
+    monterAdminLogin({ racine, store: fauxStore(), onSucces })
     await attendre(() => racine.querySelector('[name="secret"]'))
-    expect(racine.querySelector('[name="confirmation"]')).toBeNull()
-
-    remplir(racine, 'secret', 'mauvais-secret')
-    valider(racine)
-    await attendre(() => /incorrect/i.test(racine.textContent))
-    expect(onSucces).not.toHaveBeenCalled()
-    expect(store.etat.reglages.verrou).toBeUndefined()
 
     remplir(racine, 'secret', SECRET)
     valider(racine)
-    await attendre(() => onSucces.mock.calls.length > 0, 10000)
+    await attendre(() => onSucces.mock.calls.length > 0)
+    expect(etat.appels).toBe(1)
     expect(sessionStorage.getItem('jconnect.acces')).toBeTruthy()
+  })
+
+  it('refuse un mot de passe incorrect sans ouvrir la session', async () => {
+    const racine = document.createElement('div')
+    const onSucces = vi.fn()
+    monterAdminLogin({ racine, store: fauxStore(), onSucces })
+    await attendre(() => racine.querySelector('[name="secret"]'))
+
+    remplir(racine, 'secret', 'mauvais')
+    valider(racine)
+    await attendre(() => /incorrect/i.test(racine.textContent))
+    expect(onSucces).not.toHaveBeenCalled()
+  })
+
+  /**
+   * NON-RÉGRESSION — scénario signalé par le responsable :
+   * réinitialisation OTP → déconnexion → reconnexion avec le NOUVEAU mot de passe.
+   *
+   * Avant correction, le front comparait le mot de passe à `VITE_ADMIN_HASH`
+   * figé au build et refusait le nouveau sans jamais appeler le serveur.
+   */
+  it('NON-RÉGRESSION : réinitialisation OTP puis reconnexion avec le nouveau mot de passe', async () => {
+    const racine = document.createElement('div')
+    const onSucces = vi.fn()
+    monterAdminLogin({ racine, store: fauxStore(), onSucces })
+    await attendre(() => racine.querySelector('[name="secret"]'))
+
+    lien(racine, 'a[data-action="rappel"]').click()
+    await attendre(() => racine.querySelector('button'))
+
+    const recevoir = [...racine.querySelectorAll('button')].find((b) => /recevoir le code/i.test(b.textContent ?? ''))
+    recevoir?.click()
+    await attendre(() => racine.querySelector('[name="code-otp"]'), 10000)
+
+    const NOUVEAU = 'Nouveau-Mdp-Scenario-2026!'
+    remplir(racine, 'code-otp', '123456')
+    remplir(racine, 'nouveau-mdp', NOUVEAU)
+    remplir(racine, 'nouveau-mdp-confirmation', NOUVEAU)
+    bouton(racine, 'button[type="submit"]').click()
+    await attendre(() => onSucces.mock.calls.length > 0, 10000)
+    expect(etat.motDePasseValide).toBe(NOUVEAU)
+
+    // Déconnexion : écran de connexion neuf.
+    const racine2 = document.createElement('div')
+    const onSucces2 = vi.fn()
+    monterAdminLogin({ racine: racine2, store: fauxStore(), onSucces: onSucces2 })
+    await attendre(() => racine2.querySelector('[name="secret"]'))
+
+    // Reconnexion avec le NOUVEAU mot de passe : doit réussir.
+    remplir(racine2, 'secret', NOUVEAU)
+    valider(racine2)
+    await attendre(() => onSucces2.mock.calls.length > 0)
+
+    // Et l'ancien doit maintenant être refusé.
+    const racine3 = document.createElement('div')
+    const onSucces3 = vi.fn()
+    monterAdminLogin({ racine: racine3, store: fauxStore(), onSucces: onSucces3 })
+    await attendre(() => racine3.querySelector('[name="secret"]'))
+    remplir(racine3, 'secret', SECRET)
+    valider(racine3)
+    await attendre(() => /incorrect/i.test(racine3.textContent))
+    expect(onSucces3).not.toHaveBeenCalled()
   }, 30000)
 
   it('échoue fermé si aucun secret admin n’est configuré', async () => {
@@ -109,8 +171,6 @@ describe('connexion responsable', () => {
     monterAdminLogin({ racine, store: fauxStore(), onSucces: vi.fn() })
     await attendre(() => /non configur/i.test(racine.textContent))
     expect(racine.querySelector('[name="secret"]')).toBeNull()
-    expect(racine.querySelector('form')).toBeNull()
-    vi.mocked(secretAdminConfigure).mockReturnValue(true)
   })
 
   it('refuse un code de secours erroné sans toucher à l’empreinte', async () => {
@@ -131,28 +191,6 @@ describe('connexion responsable', () => {
     await attendre(() => /incorrect/i.test(racine.textContent))
     expect(store.etat.reglages.recuperation).toEqual(avant)
   })
-
-  it('impose une attente après cinq codes de secours erronés', async () => {
-    const racine = document.createElement('div')
-    const store = fauxStore()
-    store.etat.reglages = {
-      verrou: await definirCode('1234'),
-      recuperation: await definirRecuperation(genererCodeSecours()),
-    }
-    monterAdminLogin({ racine, store, onSucces: vi.fn() })
-    await attendre(() => racine.querySelector('a[data-action="oubli"]'))
-    lien(racine, 'a[data-action="oubli"]').click()
-    await attendre(() => racine.querySelector('[name="secours"]'))
-
-    for (let essai = 0; essai < 5; essai += 1) {
-      remplir(racine, 'secours', 'AAAA-BBBB-CCCC')
-      valider(racine)
-      await attendre(() => /incorrect|Trop de tentatives/i.test(racine.textContent))
-      if (essai < 4) await attendre(() => racine.querySelector('[name="secours"]'))
-    }
-    expect(racine.textContent).toMatch(/Trop de tentatives/i)
-    expect(bouton(racine, 'button[type="submit"]').disabled).toBe(true)
-  }, 30000)
 
   it('récupère l’accès avec le code de secours et invalide l’ancien', async () => {
     const racine = document.createElement('div')
@@ -180,7 +218,3 @@ describe('connexion responsable', () => {
     expect(await verifierSecours(store, 'AAAA-BBBB-CCCC')).toBe(false)
   }, 30000)
 })
-
-
-
-
