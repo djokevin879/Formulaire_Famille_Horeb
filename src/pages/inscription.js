@@ -121,14 +121,30 @@ export function monterInscription({ racine, store, onTermine, retourAdmin = fals
       await store.effacerBrouillon().catch(() => {})
       termine = true
       onTermine?.(membre)
-    } catch (_) {
+    } catch (cause) {
+      // Le message exact remonte du client API : le jeune sait quoi corriger.
+      const detail = cause instanceof Error && cause.message ? cause.message : ''
       erreurs = {
-        _general:
-          'L’enregistrement a échoué. Tes réponses sont conservées : vérifie ta connexion puis réessaie.',
+        _general: detail
+          ? `${detail} Tes réponses sont conservées sur cet appareil.`
+          : 'L’enregistrement a échoué. Tes réponses sont conservées : vérifie ta connexion puis réessaie.',
       }
       envoiEnCours = false
       rendre()
+      focusGeneral()
     }
+  }
+
+  /** Remonte au message d'erreur général pour qu'il soit réellement vu. */
+  function focusGeneral() {
+    const alerte = racine.querySelector('.alerte--erreur')
+    if (!alerte) return
+    alerte.setAttribute('tabindex', '-1')
+    // Certains environnements exposent `scrollIntoView`/`focus` en non-fonction.
+    if (typeof alerte.scrollIntoView === 'function') {
+      alerte.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+    if (typeof alerte.focus === 'function') alerte.focus()
   }
 
   function avancer() {

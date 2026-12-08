@@ -66,4 +66,55 @@ describe('parcours public d’inscription', () => {
     await attendre()
     expect(racine.textContent).toMatch(/retrouvé une saisie/i)
   })
+
+  it('affiche le vrai message d’erreur quand l’envoi échoue', async () => {
+    const store = fauxStore()
+    store.sauverBrouillon = async () => {}
+    store.creerMembre = async () => {
+      throw new Error('Connexion au serveur impossible. Vérifie ta connexion internet puis réessaie.')
+    }
+    // Fiche complète et valide, prête à l'envoi.
+    store.brouillon = {
+      ...brouillonVide(),
+      nom: 'Koffi',
+      prenoms: 'Aya Bernard',
+      sexe: 'F',
+      tranche_age: '19-25',
+      anniversaire_jour: 12,
+      anniversaire_mois: 5,
+      whatsapp: '0707070707',
+      quartier: 'Air France',
+      presence_bouake: 'resident',
+      raison_presence: 'etudes',
+      situation_matrimoniale: 'celibataire',
+      anciennete: '6mois2ans',
+      statut_spirituel: ['baptise_eau'],
+      departements: ['chorale'],
+      situation_pro: 'etudiant',
+      niveau_etudes: 'licence',
+      frequence: 'regulier',
+      activites: ['formations'],
+      consentement: true,
+      photo: new Blob(['x'], { type: 'image/jpeg' }),
+    }
+    monterInscription({ racine, store, onTermine: () => {} })
+    await attendre()
+    await new Promise((r) => setTimeout(r, 10))
+
+    for (let i = 0; i < 4; i += 1) {
+      const bouton = [...racine.querySelectorAll('button')].find(
+        (b) => b.textContent.includes('Continuer') || b.textContent.includes('Valider mon inscription'),
+      )
+      bouton?.click()
+      await new Promise((r) => setTimeout(r, 10))
+    }
+
+    // Le message exact du client API doit être visible, pas un texte générique.
+    for (let i = 0; i < 30 && !racine.querySelector('.alerte--erreur'); i += 1) {
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    expect(racine.textContent).toContain('Connexion au serveur impossible')
+    expect(racine.querySelector('.alerte--erreur')).toBeTruthy()
+    await new Promise((r) => setTimeout(r, 20))
+  }, 15000)
 })

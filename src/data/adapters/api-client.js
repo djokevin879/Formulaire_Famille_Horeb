@@ -68,20 +68,37 @@ async function photoEnDataUrl(photo) {
 
 /**
  * Crée une fiche côté serveur.
+ *
+ * Les erreurs sont explicites : le formulaire public doit pouvoir dire au jeune
+ * POURQUOI son envoi a échoué (photo illisible, serveur indisponible, données
+ * refusées…), au lieu d'un échec silencieux qui laisse croire à un succès.
  * @param {Record<string, any>} membreNormalise
  * @param {Blob|null} photo
  * @returns {Promise<{numero: number, code: string}>}
  */
 export async function creerFiche(membreNormalise, photo) {
   const photoData = await photoEnDataUrl(photo)
-  if (!photoData) throw new Error('PHOTO_MANQUANTE')
+  if (!photoData) {
+    throw new Error('La photo n’a pas pu être préparée. Reprends une photo puis réessaie.')
+  }
   const r = await appeler('/inscription', {
     method: 'POST',
     corps: { ...membreNormalise, photo: photoData.dataUrl },
   })
+  if (r.statut === 0) {
+    throw new Error('Connexion au serveur impossible. Vérifie ta connexion internet puis réessaie.')
+  }
+  if (r.statut === 413) {
+    throw new Error('La photo est trop lourde. Reprends une photo plus légère.')
+  }
+  if (r.statut === 429) {
+    throw new Error('Trop d’envois depuis cet appareil. Réessaie dans un moment.')
+  }
   if (!r.ok) {
     const detail = Array.isArray(r.donnees?.erreurs) ? r.donnees.erreurs.join(' ') : r.donnees?.erreur
-    throw new Error(detail || 'ENREGISTREMENT_ECHOUE')
+    throw new Error(
+      detail || 'L’enregistrement a été refusé par le serveur. Réessaie dans un instant.',
+    )
   }
   return r.donnees
 }
