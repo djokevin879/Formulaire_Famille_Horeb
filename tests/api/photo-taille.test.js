@@ -61,8 +61,8 @@ describe('photo — taille binaire et non longueur base64', () => {
     }
   })
 
-  it('accepte une photo de grande résolution sous le plafond (≈3,9 Mo)', () => {
-    const resultat = validerSoumission(brouillon(dataUrlJpeg(3_900_000)))
+  it('accepte une grande photo juste sous le plafond (2,9 Mo)', () => {
+    const resultat = validerSoumission(brouillon(dataUrlJpeg(2_900_000)))
     expect(resultat.ok).toBe(true)
   })
 

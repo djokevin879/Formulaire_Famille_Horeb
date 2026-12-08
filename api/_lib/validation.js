@@ -23,10 +23,17 @@ import {
   valeurs,
 } from '../../src/data/referentiels.js'
 
-/** Taille maximale de la photo décodée (4 Mo). */
-export const PHOTO_MAX_OCTETS = 4_000_000
+/**
+ * Taille maximale de la photo décodée.
+ *
+ * Fixé à 3 Mo, et non 4 : la data URL base64 pèse 4/3 de la taille binaire, et
+ * Vercel coupe les requêtes au-delà de 4,5 Mo. Avec 4 Mo, une photo refusée
+ * revenait en 413 SANS corps JSON — donc sans message lisible pour le jeune.
+ * 3 Mo binaires ⇒ ~4,0 Mo de base64 ⇒ la réponse détaillée arrive toujours.
+ */
+export const PHOTO_MAX_OCTETS = 3_000_000
 /** Taille maximale du corps JSON (en octets). */
-export const CORPS_MAX_OCTETS = 8_000_000
+export const CORPS_MAX_OCTETS = 6_000_000
 /** Longueur maximale d'un texte libre. */
 export const TEXTE_MAX = 2000
 
