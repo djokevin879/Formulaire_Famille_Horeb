@@ -79,8 +79,10 @@ export async function compresserImage(fichier, { maxCote = 900, maxOctets = 300_
       { cote: maxCote, qualite: 0.82 },
       { cote: maxCote, qualite: 0.72 },
       { cote: maxCote, qualite: 0.62 },
+      { cote: 700, qualite: 0.7 },
       { cote: 450, qualite: 0.72 },
       { cote: 450, qualite: 0.6 },
+      { cote: 320, qualite: 0.6 },
     ]) {
       const taille = calculerDimensions(source.width, source.height, essai.cote)
       const toile = essai.cote === maxCote ? canvas : dessiner(source, taille)

@@ -51,32 +51,59 @@ const MULTIPLES = {
 const texte = (valeur) => String(valeur ?? '').trim()
 
 /**
- * Convertit une data URL image en `{ buffer, type }`, ou `null`.
+ * Analyse une data URL image et explique précisément un refus.
  * Types autorisés : JPEG, PNG, WebP. Rien d'autre n'entre en base.
  * @param {unknown} dataUrl
- * @returns {{buffer: Buffer, type: string}|null}
+ * @returns {AnalysePhoto}
  */
-export function photoDepuisDataUrl(dataUrl) {
-  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return null
+export function analyserPhoto(dataUrl) {
+  /** @type {(r: Omit<Extract<AnalysePhoto, {ok: false}>, 'ok'>) => AnalysePhoto} */
+  const refus = (r) => ({ ok: false, ...r })
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return refus({ raison: 'absente' })
   const virgule = dataUrl.indexOf(',')
-  if (virgule < 0) return null
+  if (virgule < 0) return refus({ raison: 'absente' })
   const entete = dataUrl.slice(5, virgule)
-  if (!/;base64$/.test(entete)) return null
+  if (!/;base64$/.test(entete)) return refus({ raison: 'format' })
   const type = entete.split(';')[0].toLowerCase()
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) return null
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) return refus({ raison: 'format' })
   const donnees = dataUrl.slice(virgule + 1)
-  if (donnees.length > Math.ceil((PHOTO_MAX_OCTETS * 4) / 3) + 8) return null
+  // Borne d'entrée : base64 fait 4/3 de la taille binaire.
+  if (donnees.length > Math.ceil((PHOTO_MAX_OCTETS * 4) / 3) + 8) return refus({ raison: 'taille' })
   try {
     const buffer = Buffer.from(donnees, 'base64')
-    if (buffer.length === 0 || buffer.length > PHOTO_MAX_OCTETS) return null
-    return { buffer, type }
+    if (buffer.length === 0) return refus({ raison: 'absente' })
+    if (buffer.length > PHOTO_MAX_OCTETS) return refus({ raison: 'taille' })
+    return /** @type {AnalysePhoto} */ ({ ok: true, buffer, type })
   } catch (_) {
-    return null
+    return refus({ raison: 'format' })
   }
 }
 
 /**
+ * Convertit une data URL image en `{ buffer, type }`, ou `null`.
+ * @param {unknown} dataUrl
+ * @returns {{buffer: Buffer, type: string}|null}
+ */
+export function photoDepuisDataUrl(dataUrl) {
+  const analyse = analyserPhoto(dataUrl)
+  return analyse.ok ? { buffer: analyse.buffer, type: analyse.type } : null
+}
+
+/** Message lisible pour un refus de photo, selon la cause réelle. */
+function messagePhoto(raison) {
+  if (raison === 'absente') return 'Ajoute une photo pour valider ton inscription.'
+  if (raison === 'format') return 'La photo doit être au format JPEG, PNG ou WebP.'
+  const mo = (PHOTO_MAX_OCTETS / 1_000_000).toFixed(0)
+  return `La photo est trop lourde : ${mo} Mo maximum après compression. Reprends-la ou choisis une image plus légère.`
+}
+
+/**
  * @typedef {{ok: true, membre: Record<string, any>, photo: {buffer: Buffer, type: string}} | {ok: false, erreurs: string[]}} ControleSoumission
+ */
+
+/**
+ * Résultat normalisé d'une analyse de photo.
+ * @typedef {{ok: true, buffer: Buffer, type: string} | {ok: false, raison: 'absente'|'format'|'taille'}} AnalysePhoto
  */
 
 /**
@@ -118,6 +145,10 @@ export function validerSoumission(entree, options = {}) {
   if (texte(brut.suggestion).length > TEXTE_MAX) erreurs.push('La suggestion est trop longue.')
 
   for (const cle of Object.keys(brut)) {
+    // La photo est une data URL : c'est un binaire, pas un texte. Sa taille est
+    // contrôlée plus bas en octets réels (`photoDepuisDataUrl`). La juger sur
+    // `TEXTE_MAX` refusait toute photo un peu détaillée.
+    if (cle === 'photo') continue
     const valeur = brut[cle]
     if (vue) {
       // Valeur déjà stockée (Date, tableau) : on ne la juge pas ici, elle sera
@@ -130,8 +161,10 @@ export function validerSoumission(entree, options = {}) {
     }
   }
 
-  const photo = photoDepuisDataUrl(brut.photo)
-  if (!photo) erreurs.push('Photo obligatoire (JPEG, PNG ou WebP, 4 Mo maximum).')
+  /** @type {AnalysePhoto} */
+  const analyse = analyserPhoto(brut.photo)
+  const photo = analyse.ok ? { buffer: analyse.buffer, type: analyse.type } : null
+  if (analyse.ok === false) erreurs.push(messagePhoto(analyse.raison))
 
   if (erreurs.length > 0) return { ok: false, erreurs }
 
@@ -204,4 +237,5 @@ export const CHAMPS_MODIFIABLES = COLONNES.filter(
 
 /** Base vide, utilisée pour les colonnes non modifiables. */
 export const BASE_MEMBRE = Object.keys(brouillonVide())
+
 
