@@ -54,13 +54,34 @@ function dessiner(source, dimensions) {
 }
 
 /**
+ * Vrai si le fichier ressemble à une image affichable par le navigateur.
+ * On se fie d'abord au type MIME, puis à l'extension quand il est vide
+ * (certains sélecteurs Android ne renseignent pas `type`).
+ * @param {File|Blob} fichier
+ */
+export function estImage(fichier) {
+  if (!fichier) return false
+  const type = String(fichier.type ?? '').toLowerCase()
+  if (type.startsWith('image/')) return true
+  const nom = String(/** @type {any} */ (fichier).name ?? '').toLowerCase()
+  return /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/.test(nom)
+}
+
+/**
  * Redimensionne et compresse une photo en JPEG.
+ *
+ * Le traitement est IDENTIQUE pour une photo prise avec l'appareil et pour une
+ * image choisie dans la galerie : la source est redécodée, redimensionnée puis
+ * réencodée en JPEG. On ne transmet donc jamais l'original (HEIC, PNG lourd,
+ * photo 12 Mpx…), et la taille obtenue est toujours connue en octets réels.
+ *
  * @param {File|Blob} fichier
  * @param {{maxCote?: number, maxOctets?: number}} options
  * @returns {Promise<Blob>}
  */
 export async function compresserImage(fichier, { maxCote = 900, maxOctets = 300_000 } = {}) {
   if (!fichier) throw new Error('IMAGE_ILLISIBLE')
+  if (!estImage(fichier)) throw new Error('IMAGE_ILLISIBLE')
 
   let source
   try {
@@ -146,3 +167,4 @@ export function formaterPoids(octets) {
   if (octets < 1024 * 1024) return `${Math.round(octets / 1024)} Ko`
   return `${(octets / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`
 }
+
